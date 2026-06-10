@@ -1,0 +1,136 @@
+# generated: 2025-12-18
+# project: AudioFactory
+# project_key: audiofactory
+# tracking_system: file-system
+# story_location: _bmad-output/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog → in-progress: Automatically when first story is created (via create-story)
+#   - in-progress → done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - SM typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+
+generated: 2025-12-18
+project: AudioFactory
+project_key: audiofactory
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+
+development_status:
+  epic-0: in-progress
+  0-1-项目初始化和基础配置: review
+  0-2-数据库初始化和迁移设置: done
+  0-3-tts-提供商抽象层实现: done
+  0-4-核心-api-基础设施: done
+  0-5-cloudflare-部署配置: backlog
+  0-6-设计系统和共享组件: done
+  epic-0-retrospective: optional
+  epic-1: in-progress
+  1-1-访客音频生成界面: review
+  1-2-文本输入和验证: review
+  1-3-语言和语音选择: review
+  1-4-风格和速度参数选择: review
+  1-5-音频生成-api-集成: backlog
+  1-6-音频预览和播放: review
+  1-7-音频文件下载: review
+  1-8-访客限制和注册提示: review
+  epic-1-retrospective: optional
+  epic-2: done
+  2-1-用户注册: done
+  2-2-用户登录: done
+  2-3-用户退出: done
+  2-4-密码重置: done
+  2-5-会话管理: done
+  2-6-新用户-onboarding: done
+  epic-2-retrospective: optional
+  epic-8: in-progress
+  8-1-仪表板布局和最近活动: review
+  8-2-配额状态显示: backlog
+  8-3-快速操作和资源概览: backlog
+  epic-2-retrospective: optional
+  epic-3: backlog
+  3-1-共享参数的顺序批量生成: backlog
+  3-2-批量生成进度指示: backlog
+  3-3-配额验证和限制: backlog
+  epic-3-retrospective: optional
+  epic-4: backlog
+  4-1-音频文件列表视图: backlog
+  4-2-音频文件元数据查看: backlog
+  4-3-音频文件重新下载: backlog
+  4-4-音频文件删除: backlog
+  4-5-音频文件重命名: backlog
+  epic-4-retrospective: optional
+  epic-5: backlog
+  5-1-创建音频分组: backlog
+  5-2-生成期间分配到分组: backlog
+  5-3-生成后分配到分组: backlog
+  5-4-查看按分组组织的音频: backlog
+  5-5-分组管理操作: backlog
+  5-6-分组间移动音频文件: backlog
+  5-7-从分组移除音频文件: backlog
+  epic-5-retrospective: optional
+  epic-6: backlog
+  6-1-保存参数配置为模板: backlog
+  6-2-应用保存的模板: backlog
+  6-3-模板参数预览: backlog
+  6-4-模板管理操作: backlog
+  epic-6-retrospective: optional
+  epic-7: backlog
+  7-1-全文搜索音频文件: backlog
+  7-2-按日期范围过滤: backlog
+  7-3-按分组和语音特征过滤: backlog
+  7-4-搜索结果展示和排序: backlog
+  7-5-清除搜索和过滤条件: backlog
+  epic-7-retrospective: optional
+  epic-8: backlog
+  8-1-仪表板布局和最近活动: backlog
+  8-2-配额状态显示: backlog
+  8-3-快速操作和资源概览: backlog
+  epic-8-retrospective: optional
+  epic-9: backlog
+  9-1-配额状态显示: backlog
+  9-2-配额限制强制执行: backlog
+  9-3-配额使用通知: backlog
+  epic-9-retrospective: optional
+  epic-10: backlog
+  10-1-管理员认证和访问控制: backlog
+  10-2-用户管理: backlog
+  10-3-配额管理: backlog
+  10-4-系统配置管理: backlog
+  10-5-平台监控和分析: backlog
+  10-6-问题调查和内容审核: backlog
+  10-7-存储管理和审计日志: backlog
+  epic-10-retrospective: optional
+  epic-11: backlog
+  11-1-音频文件和元数据导出: backlog
+  11-2-数据备份功能: backlog
+  11-3-数据恢复: backlog
+  epic-11-retrospective: optional
+  epic-12: backlog
+  12-1-事件通知: backlog
+  12-2-通知偏好配置: backlog
+  12-3-多语言界面支持: backlog
+  epic-12-retrospective: optional

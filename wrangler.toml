@@ -1,0 +1,9 @@
+name = "audiofactory"
+compatibility_date = "2024-12-18"
+compatibility_flags = ["nodejs_compat"]
+
+[env.production]
+name = "audiofactory"
+
+[env.staging]
+name = "audiofactory-staging"

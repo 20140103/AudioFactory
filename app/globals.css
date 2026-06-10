@@ -1,0 +1,107 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* AudioFactory Brand Colors - Purple to Cyan Gradient + Orange Accent */
+    /* Based on UX Design Specification */
+    --background: 0 0% 100%;
+    --foreground: 220 13% 18%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 13% 18%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 13% 18%;
+    /* Primary: Brand gradient (purple to cyan) */
+    --primary: 252 55% 54%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 13% 18%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+    /* Accent: Orange for quota display and highlights */
+    --accent: 45 100% 51%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 252 55% 54%;
+    --radius: 0.5rem;
+
+    /* Brand gradient colors */
+    --brand-purple: 252 55% 54%;
+    --brand-cyan: 193 88% 55%;
+    --brand-orange: 45 100% 51%;
+
+    /* Semantic colors */
+    --success: 142 71% 45%;
+    --warning: 45 100% 51%;
+    --info: 193 88% 55%;
+  }
+
+  .dark {
+    /* AudioFactory Dark Mode - Brand Colors */
+    --background: 220 13% 9%;
+    --foreground: 220 14% 96%;
+    --card: 220 13% 12%;
+    --card-foreground: 220 14% 96%;
+    --popover: 220 13% 12%;
+    --popover-foreground: 220 14% 96%;
+    /* Primary: Brand gradient (adjusted for dark mode) */
+    --primary: 252 55% 64%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 13% 18%;
+    --secondary-foreground: 220 14% 96%;
+    --muted: 220 13% 18%;
+    --muted-foreground: 220 9% 65%;
+    /* Accent: Orange for quota display */
+    --accent: 45 100% 55%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 13% 18%;
+    --input: 220 13% 18%;
+    --ring: 252 55% 64%;
+
+    /* Brand gradient colors (dark mode) */
+    --brand-purple: 252 55% 64%;
+    --brand-cyan: 193 88% 65%;
+    --brand-orange: 45 100% 55%;
+
+    /* Semantic colors (dark mode) */
+    --success: 142 71% 55%;
+    --warning: 45 100% 55%;
+    --info: 193 88% 65%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+
+  /* Brand gradient utility classes */
+  .bg-gradient-brand {
+    background: linear-gradient(135deg, hsl(var(--brand-purple)) 0%, hsl(var(--brand-cyan)) 100%);
+  }
+
+  .text-gradient-brand {
+    background: linear-gradient(135deg, hsl(var(--brand-purple)) 0%, hsl(var(--brand-cyan)) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Responsive breakpoints - Based on UX Design Specification */
+  /* Mobile: < 640px (default) */
+  /* Tablet: 640px - 1024px */
+  /* Desktop: > 1024px */
+}
