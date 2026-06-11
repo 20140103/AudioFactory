@@ -23,17 +23,14 @@ export default function ResetPasswordPage() {
   const [success, setSuccess] = React.useState(false)
   const [token, setToken] = React.useState<string | null>(null)
 
-  // Get token from URL hash (Supabase sends it in the hash)
+  // Get token from query string (email link)
   React.useEffect(() => {
     if (typeof window !== "undefined") {
-      const hash = window.location.hash
-      const params = new URLSearchParams(hash.substring(1))
       const urlParams = new URLSearchParams(window.location.search)
-      const tokenFromHash = params.get("access_token")
       const tokenFromQuery = urlParams.get("token")
-      setToken(tokenFromHash || tokenFromQuery)
+      setToken(tokenFromQuery)
 
-      if (!tokenFromHash && !tokenFromQuery) {
+      if (!tokenFromQuery) {
         setError("缺少重置令牌，请从邮件中的链接访问此页面")
       }
     }
@@ -68,7 +65,7 @@ export default function ResetPasswordPage() {
         body: JSON.stringify({ token, password }),
       })
 
-      const data = await response.json()
+      const data = (await response.json()) as { error?: { message?: string } }
 
       if (!response.ok) {
         setError(data.error?.message || "密码重置失败")

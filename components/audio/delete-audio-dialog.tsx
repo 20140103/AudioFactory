@@ -40,16 +40,16 @@ export function DeleteAudioDialog({
     try {
       await onDelete()
       addToast({
-        type: "success",
+        variant: "success",
         title: "删除成功",
-        message: `音频文件 "${fileName}" 已删除`,
+        description: `音频文件 "${fileName}" 已删除`,
       })
       onOpenChange(false)
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "删除失败",
-        message: error instanceof Error ? error.message : "无法删除音频文件",
+        description: error instanceof Error ? error.message : "无法删除音频文件",
       })
     } finally {
       setIsLoading(false)
@@ -69,7 +69,7 @@ export function DeleteAudioDialog({
           <Alert variant="warning">
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
-              确定要删除音频文件 <strong>"{fileName}"</strong> 吗？
+              确定要删除音频文件 <strong>「{fileName}」</strong> 吗？
               此操作将永久删除文件，无法恢复。
             </AlertDescription>
           </Alert>

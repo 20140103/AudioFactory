@@ -5,9 +5,16 @@
  */
 
 import { NextRequest } from "next/server"
-import { createClient } from "@/lib/supabase/server"
 import { successResponse, errorResponse, ErrorCodes } from "@/lib/api/response"
 import { withErrorHandling } from "@/lib/api/errors"
+import { resolveApiUser } from "@/lib/api/auth"
+import {
+  countAudioInGroup,
+  deleteGroup,
+  findGroupByName,
+  getGroupById,
+  updateGroup,
+} from "@/lib/db/groups"
 import { z } from "zod"
 
 const updateGroupSchema = z.object({
@@ -20,21 +27,11 @@ async function getHandler(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const { user, error } = await resolveApiUser(request)
+  if (error || !user) return error!
 
-  if (authError || !user) {
-    return errorResponse(ErrorCodes.UNAUTHORIZED, "Authentication required", undefined, 401)
-  }
-
-  const { data: group, error } = await supabase
-    .from("user_groups")
-    .select("*")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single()
-
-  if (error || !group) {
+  const group = await getGroupById(id, user.id)
+  if (!group) {
     return errorResponse(ErrorCodes.NOT_FOUND, "Group not found", undefined, 404)
   }
 
@@ -49,63 +46,24 @@ async function putHandler(
   const body = await request.json()
   const updates = updateGroupSchema.parse(body)
 
-  const supabase = await createClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const { user, error } = await resolveApiUser(request)
+  if (error || !user) return error!
 
-  if (authError || !user) {
-    return errorResponse(ErrorCodes.UNAUTHORIZED, "Authentication required", undefined, 401)
-  }
-
-  // Check if group exists and belongs to user
-  const { data: existingGroup, error: fetchError } = await supabase
-    .from("user_groups")
-    .select("id")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single()
-
-  if (fetchError || !existingGroup) {
+  const existingGroup = await getGroupById(id, user.id)
+  if (!existingGroup) {
     return errorResponse(ErrorCodes.NOT_FOUND, "Group not found", undefined, 404)
   }
 
-  // Check for duplicate name if name is being updated
   if (updates.name) {
-    const { data: duplicateGroup } = await supabase
-      .from("user_groups")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("name", updates.name)
-      .neq("id", id)
-      .single()
-
-    if (duplicateGroup) {
-      return errorResponse(
-        ErrorCodes.VALIDATION_ERROR,
-        "分组名称已存在",
-        { field: "name" },
-        400
-      )
+    const duplicate = await findGroupByName(user.id, updates.name)
+    if (duplicate && duplicate.id !== id) {
+      return errorResponse(ErrorCodes.VALIDATION_ERROR, "分组名称已存在", { field: "name" }, 400)
     }
   }
 
-  const { data: updatedGroup, error } = await supabase
-    .from("user_groups")
-    .update({
-      ...updates,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select()
-    .single()
-
-  if (error) {
-    return errorResponse(
-      ErrorCodes.DATABASE_ERROR,
-      "Failed to update group",
-      { message: error.message },
-      500
-    )
+  const updatedGroup = await updateGroup(id, user.id, updates)
+  if (!updatedGroup) {
+    return errorResponse(ErrorCodes.NOT_FOUND, "Group not found", undefined, 404)
   }
 
   return successResponse(updatedGroup, "分组更新成功")
@@ -116,57 +74,25 @@ async function deleteHandler(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const { user, error } = await resolveApiUser(request)
+  if (error || !user) return error!
 
-  if (authError || !user) {
-    return errorResponse(ErrorCodes.UNAUTHORIZED, "Authentication required", undefined, 401)
-  }
-
-  // Check if group exists and belongs to user
-  const { data: existingGroup, error: fetchError } = await supabase
-    .from("user_groups")
-    .select("id")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single()
-
-  if (fetchError || !existingGroup) {
+  const existingGroup = await getGroupById(id, user.id)
+  if (!existingGroup) {
     return errorResponse(ErrorCodes.NOT_FOUND, "Group not found", undefined, 404)
   }
 
-  // Check if group has files
-  const { count } = await supabase
-    .from("audio_files")
-    .select("*", { count: "exact", head: true })
-    .eq("group_id", id)
-    .eq("user_id", user.id)
-
-  if (count && count > 0) {
+  const fileCount = await countAudioInGroup(id, user.id)
+  if (fileCount > 0) {
     return errorResponse(
       ErrorCodes.VALIDATION_ERROR,
       "无法删除包含文件的分组，请先移除所有文件",
-      { fileCount: count },
+      { fileCount },
       400
     )
   }
 
-  // Delete group
-  const { error } = await supabase
-    .from("user_groups")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id)
-
-  if (error) {
-    return errorResponse(
-      ErrorCodes.DATABASE_ERROR,
-      "Failed to delete group",
-      { message: error.message },
-      500
-    )
-  }
-
+  await deleteGroup(id, user.id)
   return successResponse({ id }, "分组删除成功")
 }
 

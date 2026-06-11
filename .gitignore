@@ -21,6 +21,7 @@ yarn-error.log*
 # next.js
 /.next/
 /out/
+/.open-next/
 
 # production
 /build
@@ -44,6 +45,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Supabase
+# Supabase (legacy — removed)
 .branches
 .temp
+
+# local dev audio storage
+.data/

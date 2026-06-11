@@ -19,6 +19,7 @@ import { MoveToGroupDialog } from "@/components/audio/move-to-group-dialog"
 import { Search } from "lucide-react"
 import Link from "next/link"
 import type { UserGroup } from "@/lib/types/database"
+import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
 import { useToast } from "@/components/ui/toast-provider"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -138,11 +139,7 @@ export default function LibraryPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch groups")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data as UserGroup[]
+      return (await parseApiData<UserGroup[]>(response))
     },
     enabled: !!user,
     staleTime: 60000, // 1 minute
@@ -173,11 +170,8 @@ export default function LibraryPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch audio files")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data.files.map(convertDbAudioFile) as AudioFile[]
+      const data = await parseApiData<{ files: unknown[] }>(response)
+      return data.files.map(convertDbAudioFile) as AudioFile[]
     },
     enabled: !!user,
     staleTime: 30000, // 30 seconds
@@ -190,8 +184,10 @@ export default function LibraryPage() {
         method: "DELETE",
       })
       if (!response.ok) {
-        const result = await response.json()
-        throw new Error(result.error?.message || "Failed to delete audio file")
+        const result = await parseApiJson(response)
+        throw new Error(
+          result.status === "error" ? result.error.message : "Failed to delete audio file"
+        )
       }
     },
     onSuccess: () => {
@@ -211,8 +207,10 @@ export default function LibraryPage() {
         body: JSON.stringify({ title: newTitle }),
       })
       if (!response.ok) {
-        const result = await response.json()
-        throw new Error(result.error?.message || "Failed to rename audio file")
+        const result = await parseApiJson(response)
+        throw new Error(
+          result.status === "error" ? result.error.message : "Failed to rename audio file"
+        )
       }
     },
     onSuccess: () => {
@@ -232,8 +230,10 @@ export default function LibraryPage() {
         body: JSON.stringify({ groupId }),
       })
       if (!response.ok) {
-        const result = await response.json()
-        throw new Error(result.error?.message || "Failed to move audio file")
+        const result = await parseApiJson(response)
+        throw new Error(
+          result.status === "error" ? result.error.message : "Failed to move audio file"
+        )
       }
     },
     onSuccess: () => {
@@ -286,22 +286,22 @@ export default function LibraryPage() {
         body: JSON.stringify({ name, description }),
       })
 
-      const result = await response.json()
+      const result = await parseApiJson(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
 
       queryClient.invalidateQueries({ queryKey: ["groups"] })
       addToast({
-        type: "success",
+        variant: "success",
         title: "创建成功",
-        message: `分组 "${name}" 已创建`,
+        description: `分组 "${name}" 已创建`,
       })
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "创建失败",
-        message: error instanceof Error ? error.message : "无法创建分组",
+        description: error instanceof Error ? error.message : "无法创建分组",
       })
       throw error
     }
@@ -317,23 +317,23 @@ export default function LibraryPage() {
         body: JSON.stringify({ name, description }),
       })
 
-      const result = await response.json()
+      const result = await parseApiJson(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
 
       queryClient.invalidateQueries({ queryKey: ["groups"] })
       addToast({
-        type: "success",
+        variant: "success",
         title: "更新成功",
-        message: `分组已更新为 "${name}"`,
+        description: `分组已更新为 "${name}"`,
       })
       setEditingGroup(null)
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "更新失败",
-        message: error instanceof Error ? error.message : "无法更新分组",
+        description: error instanceof Error ? error.message : "无法更新分组",
       })
       throw error
     }
@@ -345,7 +345,7 @@ export default function LibraryPage() {
         method: "DELETE",
       })
 
-      const result = await response.json()
+      const result = await parseApiJson(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
@@ -355,15 +355,15 @@ export default function LibraryPage() {
         setSelectedGroupId(null)
       }
       addToast({
-        type: "success",
+        variant: "success",
         title: "删除成功",
-        message: "分组已删除",
+        description: "分组已删除",
       })
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "删除失败",
-        message: error instanceof Error ? error.message : "无法删除分组",
+        description: error instanceof Error ? error.message : "无法删除分组",
       })
       throw error
     }
@@ -464,9 +464,9 @@ export default function LibraryPage() {
                           }
                         } catch (error) {
                           addToast({
-                            type: "error",
+                            variant: "error",
                             title: "下载失败",
-                            message: error instanceof Error ? error.message : "无法下载音频文件",
+                            description: error instanceof Error ? error.message : "无法下载音频文件",
                           })
                         }
                       }}
@@ -549,7 +549,7 @@ export default function LibraryPage() {
         <MoveToGroupDialog
           open={!!movingFile}
           onOpenChange={(open) => !open && setMovingFile(null)}
-          currentGroupId={movingFile.groupId}
+          currentGroupId={movingFile.groupId ?? null}
           groups={groups}
           onMove={async (groupId) => {
             await moveToGroupMutation.mutateAsync({

@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { SkipToContent } from "@/components/ui/skip-to-content"
 import { useAuth } from "@/lib/context/auth-context"
+import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
 import { useToast } from "@/components/ui/toast-provider"
 import { BatchGenerationProgress } from "@/components/batch/batch-generation-progress"
 import { useQuery } from "@tanstack/react-query"
@@ -115,11 +116,16 @@ export default function BatchGeneratePage() {
       if (!response.ok) {
         throw new Error("Failed to fetch templates")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data
+      return await parseApiData<
+        Array<{
+          id: string
+          name: string
+          language_code: string
+          voice_id: string
+          style?: string | null
+          speed: number
+        }>
+      >(response)
     },
     enabled: !!user,
     staleTime: 60000, // 1 minute
@@ -231,9 +237,9 @@ export default function BatchGeneratePage() {
     const validTexts = formState.texts.filter((text) => text.trim().length > 0)
     if (validTexts.length === 0) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "输入错误",
-        message: "请至少输入一个文本",
+        description: "请至少输入一个文本",
       })
       return
     }
@@ -255,7 +261,11 @@ export default function BatchGeneratePage() {
         }),
       })
 
-      const result = await response.json()
+      const result = await parseApiJson<{
+        batchId: string
+        total: number
+        jobs: Array<{ id: string; status: string; text: string }>
+      }>(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
@@ -274,15 +284,15 @@ export default function BatchGeneratePage() {
       })
 
       addToast({
-        type: "success",
+        variant: "success",
         title: "批量生成已开始",
-        message: `已开始生成 ${validTexts.length} 个音频文件`,
+        description: `已开始生成 ${validTexts.length} 个音频文件`,
       })
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "生成失败",
-        message: error instanceof Error ? error.message : "无法开始批量生成",
+        description: error instanceof Error ? error.message : "无法开始批量生成",
       })
       setIsGenerating(false)
     }
@@ -319,9 +329,9 @@ export default function BatchGeneratePage() {
               onComplete={() => {
                 setIsGenerating(false)
                 addToast({
-                  type: "success",
+                  variant: "success",
                   title: "批量生成完成",
-                  message: "所有音频文件已生成完成",
+                  description: "所有音频文件已生成完成",
                 })
               }}
               onCancel={() => {

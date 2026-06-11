@@ -1,10 +1,6 @@
 /**
  * Database Type Definitions
- * Generated types for Supabase database tables
- * 
- * Note: These types should match the database schema defined in migrations.
- * For production, consider using Supabase CLI to generate types:
- * `supabase gen types typescript --local > lib/types/database.ts`
+ * D1 (SQLite) schema types for AudioFactory
  */
 
 export type Json =
@@ -79,11 +75,12 @@ export interface Database {
           voice_name?: string | null
           style?: string | null
           speed?: number
-          storage_path: string
+          storage_path?: string
           file_size?: number | null
           duration?: number | null
           format?: string
           group_id?: string | null
+          content_base64?: string | null
           created_at?: string
           updated_at?: string
         }

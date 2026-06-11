@@ -53,16 +53,16 @@ export function RenameAudioDialog({
     try {
       await onRename(newTitle.trim())
       addToast({
-        type: "success",
+        variant: "success",
         title: "重命名成功",
-        message: `音频文件已重命名为 "${newTitle.trim()}"`,
+        description: `音频文件已重命名为 "${newTitle.trim()}"`,
       })
       onOpenChange(false)
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "重命名失败",
-        message: error instanceof Error ? error.message : "无法重命名音频文件",
+        description: error instanceof Error ? error.message : "无法重命名音频文件",
       })
     } finally {
       setIsLoading(false)

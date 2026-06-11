@@ -50,16 +50,16 @@ export function MoveToGroupDialog({
     try {
       await onMove(selectedGroupId || null)
       addToast({
-        type: "success",
+        variant: "success",
         title: "移动成功",
-        message: "音频文件已移动到新分组",
+        description: "音频文件已移动到新分组",
       })
       onOpenChange(false)
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "移动失败",
-        message: error instanceof Error ? error.message : "无法移动音频文件",
+        description: error instanceof Error ? error.message : "无法移动音频文件",
       })
     } finally {
       setIsMoving(false)

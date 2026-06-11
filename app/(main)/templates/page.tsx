@@ -27,6 +27,7 @@ import { CreateTemplateDialog } from "@/components/templates/create-template-dia
 import { EditTemplateDialog } from "@/components/templates/edit-template-dialog"
 import { DeleteTemplateDialog } from "@/components/templates/delete-template-dialog"
 import type { Template } from "@/lib/types/database"
+import { parseApiJson } from "@/lib/api/fetch-client"
 
 export default function TemplatesPage() {
   const { user } = useAuth()
@@ -44,7 +45,7 @@ export default function TemplatesPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch templates")
       }
-      const result = await response.json()
+      const result = await parseApiJson(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
@@ -61,24 +62,26 @@ export default function TemplatesPage() {
         method: "DELETE",
       })
       if (!response.ok) {
-        const result = await response.json()
-        throw new Error(result.error?.message || "Failed to delete template")
+        const result = await parseApiJson(response)
+        throw new Error(
+          result.status === "error" ? result.error.message : "Failed to delete template"
+        )
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["templates"] })
       setDeletingTemplate(null)
       addToast({
-        type: "success",
+        variant: "success",
         title: "删除成功",
-        message: "模板已删除",
+        description: "模板已删除",
       })
     },
     onError: (error) => {
       addToast({
-        type: "error",
+        variant: "error",
         title: "删除失败",
-        message: error instanceof Error ? error.message : "无法删除模板",
+        description: error instanceof Error ? error.message : "无法删除模板",
       })
     },
   })

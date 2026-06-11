@@ -19,6 +19,7 @@ import { ChevronDown, Plus, Search } from "lucide-react"
 import { useAuth } from "@/lib/context/auth-context"
 import { useQuery } from "@tanstack/react-query"
 import { useRouter, usePathname } from "next/navigation"
+import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
 import { cn } from "@/lib/utils"
 
 interface GroupWithCount {
@@ -44,11 +45,7 @@ export function ProjectSwitcher() {
       if (!response.ok) {
         throw new Error("Failed to fetch groups")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data
+      return await parseApiData<Array<{ id: string; name: string; description: string | null }>>(response)
     },
     enabled: !!user,
     staleTime: 60000, // 1 minute
@@ -67,7 +64,7 @@ export function ProjectSwitcher() {
             if (!response.ok) {
               return { ...group, fileCount: 0 }
             }
-            const result = await response.json()
+            const result = await parseApiJson<{ pagination: { total: number } }>(response)
             if (result.status === "error") {
               return { ...group, fileCount: 0 }
             }
@@ -87,8 +84,9 @@ export function ProjectSwitcher() {
       try {
         const allFilesResponse = await fetch("/api/audio/list?page=1&limit=1")
         if (allFilesResponse.ok) {
-          const allFilesResult = await allFilesResponse.json()
-          const allFilesCount = allFilesResult.data?.pagination?.total || 0
+          const allFilesResult = await parseApiJson<{ pagination: { total: number } }>(allFilesResponse)
+          const allFilesCount =
+            allFilesResult.status === "success" ? allFilesResult.data.pagination.total || 0 : 0
           return [
             {
               id: "all",

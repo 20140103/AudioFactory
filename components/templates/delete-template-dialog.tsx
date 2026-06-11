@@ -57,7 +57,7 @@ export function DeleteTemplateDialog({
           <Alert variant="warning">
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
-              确定要删除模板 <strong>"{template.name}"</strong> 吗？
+              确定要删除模板 <strong>「{template.name}」</strong> 吗？
               此操作无法恢复。
             </AlertDescription>
           </Alert>

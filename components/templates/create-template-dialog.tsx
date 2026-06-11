@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { useToast } from "@/components/ui/toast-provider"
+import { parseApiJson } from "@/lib/api/fetch-client"
 
 // Mock language and voice data (same as generate page)
 const MOCK_LANGUAGES = [
@@ -128,22 +129,22 @@ export function CreateTemplateDialog({
         }),
       })
 
-      const result = await response.json()
+      const result = await parseApiJson(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
 
       addToast({
-        type: "success",
+        variant: "success",
         title: "创建成功",
-        message: `模板 "${name.trim()}" 已创建`,
+        description: `模板 "${name.trim()}" 已创建`,
       })
       onSuccess()
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "创建失败",
-        message: error instanceof Error ? error.message : "无法创建模板",
+        description: error instanceof Error ? error.message : "无法创建模板",
       })
     } finally {
       setIsSubmitting(false)

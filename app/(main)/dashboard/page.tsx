@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { useAuth } from "@/lib/context/auth-context"
 import { Mic, FileAudio, FolderOpen, FileText, ArrowRight, Clock, TrendingUp } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
+import { parseApiData } from "@/lib/api/fetch-client"
 import { Skeleton } from "@/components/ui/skeleton"
 
 export default function DashboardPage() {
@@ -27,11 +28,7 @@ export default function DashboardPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch audio files")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data.files.slice(0, 5)
+      return (await parseApiData<{ files: unknown[] }>(response)).files.slice(0, 5)
     },
     enabled: !!user,
     staleTime: 30000,
@@ -45,11 +42,7 @@ export default function DashboardPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch groups")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data
+      return await parseApiData<unknown[]>(response)
     },
     enabled: !!user,
     staleTime: 60000,
@@ -63,11 +56,8 @@ export default function DashboardPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch templates")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data.slice(0, 4)
+      const data = await parseApiData<unknown[]>(response)
+      return data.slice(0, 4)
     },
     enabled: !!user,
     staleTime: 60000,
@@ -81,11 +71,8 @@ export default function DashboardPage() {
       if (!response.ok) {
         throw new Error("Failed to fetch audio count")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data.pagination.total
+      const data = await parseApiData<{ pagination: { total: number } }>(response)
+      return data.pagination.total
     },
     enabled: !!user,
     staleTime: 60000,

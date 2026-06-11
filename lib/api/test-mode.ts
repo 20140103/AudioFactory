@@ -1,6 +1,6 @@
 /**
  * Test Mode Utilities
- * Provides mock data when Supabase is not configured (development only).
+ * Provides mock data when D1 is not available (development only).
  *
  * SECURITY: Mock/test mode is disabled in production by default.
  * Never set ALLOW_TEST_MODE=true on public deployments.
@@ -12,11 +12,10 @@ export function isTestMode(): boolean {
     return process.env.ALLOW_TEST_MODE === "true"
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  const missingSupabase = !supabaseUrl || !supabaseAnonKey
-
-  return missingSupabase || process.env.NEXT_PUBLIC_TEST_MODE === "true"
+  return (
+    process.env.NEXT_PUBLIC_TEST_MODE === "true" ||
+    process.env.AF_TEST_MODE === "true"
+  )
 }
 
 /** Client-side mock auth — development environment only */
@@ -28,10 +27,8 @@ export function getMockUser() {
   return {
     id: "test-user-id",
     email: "test@example.com",
-    created_at: new Date().toISOString(),
-    aud: "authenticated",
-    role: "authenticated",
-  } as any
+    createdAt: new Date().toISOString(),
+  }
 }
 
 // Mock templates data
@@ -122,7 +119,7 @@ export function getMockAudioFiles() {
       storage_path: "test/path/audio-2.mp3",
       group_id: null,
       format: "mp3",
-      created_at: new Date(Date.now() - 86400000).toISOString(), // 1 day ago
+      created_at: new Date(Date.now() - 86400000).toISOString(),
       updated_at: new Date(Date.now() - 86400000).toISOString(),
     },
   ]

@@ -83,9 +83,10 @@ AudioFactory 是一个基于 Next.js 15 的全栈 Web 应用，面向内容创�
 | UI | React、Tailwind CSS、shadcn/ui、Lucide Icons | — |
 | 状态 | Zustand、React Context、TanStack Query | 客户端 / 全局 / 服务端状态 |
 | 校验 | Zod | API 与表单输入 |
-| 后端 | Supabase | PostgreSQL、Auth、Storage、RLS |
+| 后端 | Supabase | PostgreSQL 元数据、Auth、RLS |
+| 对象存储 | Cloudflare R2 | 音频文件（生产）；本地可回退 Supabase Storage |
 | TTS | 自研抽象层 | Azure TTS + Mock Provider |
-| 限流 | @upstash/ratelimit + Redis | API 保护 |
+| 限流 | Cloudflare KV | API 限流（生产）；可选 Upstash fallback |
 | 部署 | Cloudflare Workers | @opennextjs/cloudflare + Wrangler |
 
 ### 核心设计原则
@@ -302,7 +303,9 @@ supabase gen types typescript --local > lib/types/database.ts
 
 ## 部署
 
-目标平台：**Cloudflare Workers**，通过 `@opennextjs/cloudflare` 适配 Next.js 15。
+目标平台：**Cloudflare Workers**，通过 `@opennextjs/cloudflare` 适配 Next.js 15。后端 API、Middleware、音频存储（R2）、限流（KV）均运行在 Cloudflare Edge。
+
+详细步骤见 [docs/cloudflare-deployment.md](docs/cloudflare-deployment.md)。
 
 ### 配置文件
 
@@ -359,7 +362,7 @@ AudioFactory 处理用户账户、文本内容与音频文件。自托管时，�
 |------|------|
 | **隐私与安全** | [docs/privacy-and-security.md](docs/privacy-and-security.md) |
 | 安全漏洞报告 | [SECURITY.md](SECURITY.md) |
-| 开发环境设置 | [docs/development-setup.md](docs/development-setup.md) |
+| **Cloudflare 部署** | [docs/cloudflare-deployment.md](docs/cloudflare-deployment.md) |
 | 数据库迁移 | [supabase/README.md](supabase/README.md) |
 | 组件说明 | [docs/components/README.md](docs/components/README.md) |
 | 配色方案 | [docs/design-system/color-palette.md](docs/design-system/color-palette.md) |

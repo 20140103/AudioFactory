@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ email }),
       })
 
-      const data = await response.json()
+      const data = (await response.json()) as { error?: { message?: string } }
 
       if (!response.ok) {
         setError(data.error?.message || "发送密码重置邮件失败")

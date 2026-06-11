@@ -1,39 +1,32 @@
 /**
  * POST /api/auth/forgot-password
- * Password reset request endpoint
  */
 
 import { NextRequest } from "next/server"
-import { createClient } from "@/lib/supabase/server"
-import { successResponse, errorResponse, ErrorCodes } from "@/lib/api/response"
+import { successResponse } from "@/lib/api/response"
 import { validateRequest, forgotPasswordSchema } from "@/lib/api/validation"
 import { withErrorHandling } from "@/lib/api/errors"
+import { createPasswordResetToken, findUserByEmail } from "@/lib/db/users"
 
 async function handler(request: NextRequest) {
-  if (request.method !== "POST") {
-    return errorResponse(ErrorCodes.INVALID_INPUT, "Method not allowed", undefined, 405)
-  }
-
   const body = await request.json()
   const { email } = validateRequest(forgotPasswordSchema, body)
 
-  const supabase = await createClient()
+  const user = await findUserByEmail(email)
+  if (user) {
+    const token = crypto.randomUUID() + crypto.randomUUID()
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000)
+    await createPasswordResetToken(user.id, token, expiresAt)
 
-  // Send password reset email
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${request.headers.get("origin") || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/reset-password`,
-  })
+    const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
+    const resetUrl = `${origin}/reset-password?token=${token}`
 
-  if (error) {
-    return errorResponse(
-      ErrorCodes.INTERNAL_SERVER_ERROR,
-      "Failed to send password reset email",
-      { message: error.message },
-      500
-    )
+    if (process.env.NODE_ENV !== "production") {
+      console.info("[dev] Password reset link:", resetUrl)
+    }
+    // Production: integrate email provider (Resend, Cloudflare Email Workers, etc.)
   }
 
-  // Always return success to prevent email enumeration
   return successResponse(null, "If an account exists, a password reset email has been sent")
 }
 

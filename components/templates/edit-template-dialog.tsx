@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { useToast } from "@/components/ui/toast-provider"
+import { parseApiJson } from "@/lib/api/fetch-client"
 import type { Template } from "@/lib/types/database"
 
 // Mock language and voice data (same as create template)
@@ -125,22 +126,22 @@ export function EditTemplateDialog({
         }),
       })
 
-      const result = await response.json()
+      const result = await parseApiJson(response)
       if (result.status === "error") {
         throw new Error(result.error.message)
       }
 
       addToast({
-        type: "success",
+        variant: "success",
         title: "更新成功",
-        message: `模板 "${name.trim()}" 已更新`,
+        description: `模板 "${name.trim()}" 已更新`,
       })
       onSuccess()
     } catch (error) {
       addToast({
-        type: "error",
+        variant: "error",
         title: "更新失败",
-        message: error instanceof Error ? error.message : "无法更新模板",
+        description: error instanceof Error ? error.message : "无法更新模板",
       })
     } finally {
       setIsSubmitting(false)

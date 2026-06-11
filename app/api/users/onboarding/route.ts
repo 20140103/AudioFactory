@@ -1,57 +1,28 @@
 /**
  * POST /api/users/onboarding
- * Mark onboarding as complete
  */
 
 import { NextRequest } from "next/server"
-import { createClient } from "@/lib/supabase/server"
 import { successResponse, errorResponse, ErrorCodes } from "@/lib/api/response"
 import { withErrorHandling } from "@/lib/api/errors"
-import { z } from "zod"
-
-const onboardingSchema = z.object({
-  completed: z.boolean(),
-})
+import { resolveApiUser } from "@/lib/api/auth"
+import { updateUserProfile } from "@/lib/db/users"
+import { isTestMode } from "@/lib/api/test-mode"
 
 async function handler(request: NextRequest) {
-  if (request.method !== "POST") {
-    return errorResponse(ErrorCodes.INVALID_INPUT, "Method not allowed", undefined, 405)
+  if (isTestMode()) {
+    return successResponse({ onboarding_completed: true }, "Onboarding completed (test mode)")
   }
 
-  const supabase = await createClient()
+  const { user, error } = await resolveApiUser(request)
+  if (error || !user) return error!
 
-  // Check authentication
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
-
-  if (authError || !user) {
-    return errorResponse(ErrorCodes.UNAUTHORIZED, "Unauthorized", undefined, 401)
+  const profile = await updateUserProfile(user.id, { onboarding_completed: true })
+  if (!profile) {
+    return errorResponse(ErrorCodes.NOT_FOUND, "User profile not found", undefined, 404)
   }
 
-  const body = await request.json()
-  const { completed } = onboardingSchema.parse(body)
-
-  // Update user profile
-  const { error } = await supabase
-    .from("user_profiles")
-    .update({ onboarding_completed: completed })
-    .eq("user_id", user.id)
-
-  if (error) {
-    return errorResponse(
-      ErrorCodes.DATABASE_ERROR,
-      "Failed to update onboarding status",
-      { message: error.message },
-      500
-    )
-  }
-
-  return successResponse(
-    { onboarding_completed: completed },
-    "Onboarding status updated"
-  )
+  return successResponse(profile, "Onboarding completed")
 }
 
 export const POST = withErrorHandling(handler)

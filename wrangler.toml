@@ -1,9 +1,44 @@
+"$schema" = "./node_modules/wrangler/config-schema.json"
 name = "audiofactory"
+main = ".open-next/worker.js"
 compatibility_date = "2024-12-18"
 compatibility_flags = ["nodejs_compat"]
 
-[env.production]
-name = "audiofactory"
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "audiofactory-db"
+database_id = "0b60489b-8907-44c7-9120-400cbdd5b6f5"
+migrations_dir = "migrations"
+
+# Next.js ISR incremental cache
+[[kv_namespaces]]
+binding = "NEXT_INC_CACHE_KV"
+id = "99b9e161f4bc468c8ec6e40a3cfbb55f"
+preview_id = "4373b3b434f04b33ac4b8ceafb4f5b17"
+
+# Audio storage — uncomment after enabling R2 in Dashboard:
+# [[r2_buckets]]
+# binding = "AUDIO_FILES_BUCKET"
+# bucket_name = "audiofactory-audio"
+
+[[kv_namespaces]]
+binding = "RATE_LIMIT_KV"
+id = "4c3b8602394f4193b3bede1403b15b3a"
+preview_id = "0f96bdf654d447ae8076447633425874"
+
+[vars]
+STORAGE_PROVIDER = "d1"
+RATE_LIMIT_PROVIDER = "kv"
+
+[observability]
+enabled = true
 
 [env.staging]
 name = "audiofactory-staging"
+
+[env.production]
+name = "audiofactory"

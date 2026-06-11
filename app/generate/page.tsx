@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
@@ -26,6 +26,7 @@ import { Header } from "@/components/layout/header"
 import { SidebarNavigation } from "@/components/layout/sidebar-navigation"
 import { useAuth } from "@/lib/context/auth-context"
 import { cn } from "@/lib/utils"
+import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
 
 // Mock data for guest experience
 const GUEST_LIMITS = {
@@ -97,7 +98,7 @@ interface GenerationFormState {
 // Default preset texts for quick selection
 const DEFAULT_TEXTS = ["你好", "吃饭", "出门", "抱抱", "等一会儿"]
 
-export default function GeneratePage() {
+function GeneratePageContent() {
   const { user } = useAuth()
   const searchParams = useSearchParams()
 
@@ -122,11 +123,7 @@ export default function GeneratePage() {
       if (!response.ok) {
         throw new Error("Failed to fetch groups")
       }
-      const result = await response.json()
-      if (result.status === "error") {
-        throw new Error(result.error.message)
-      }
-      return result.data
+      return await parseApiData<unknown[]>(response)
     },
     enabled: !!user,
     staleTime: 60000, // 1 minute
@@ -138,18 +135,20 @@ export default function GeneratePage() {
     if (templateId && user) {
       // Fetch template and apply to form
       fetch(`/api/templates/${templateId}`)
-        .then((res) => res.json())
-        .then((result) => {
-          if (result.status === "success" && result.data) {
-            const template = result.data
-            setFormState((prev) => ({
-              ...prev,
-              language: template.language_code,
-              voice: template.voice_id,
-              style: template.style || "",
-              speed: template.speed,
-            }))
-          }
+        .then(async (res) => {
+          const template = await parseApiData<{
+            language_code: string
+            voice_id: string
+            style?: string | null
+            speed: number
+          }>(res)
+          setFormState((prev) => ({
+            ...prev,
+            language: template.language_code,
+            voice: template.voice_id,
+            style: template.style || "",
+            speed: template.speed,
+          }))
         })
         .catch((error) => {
           console.error("Failed to load template:", error)
@@ -280,7 +279,12 @@ export default function GeneratePage() {
         }),
       })
 
-      const result = await response.json()
+      const result = await parseApiJson<{
+        url: string
+        format: string
+        duration?: number
+        id?: string | null
+      }>(response)
 
       if (result.status === "error") {
         throw new Error(result.error.message || "音频生成失败")
@@ -291,7 +295,7 @@ export default function GeneratePage() {
         url: result.data.url,
         filename: `audio-${Date.now()}.${result.data.format}`,
         duration: result.data.duration || 0,
-        id: result.data.id,
+        id: result.data.id ?? undefined,
       })
 
       // Update daily usage for guests
@@ -903,5 +907,13 @@ export default function GeneratePage() {
         </main>
       </div>
     </div>
+  )
+}
+
+export default function GeneratePage() {
+  return (
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center">加载中...</div>}>
+      <GeneratePageContent />
+    </Suspense>
   )
 }
