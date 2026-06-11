@@ -2,4 +2,7 @@
 export const SITE_CONFIG = {
   contactEmail:
     process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "support@xuzhen.top",
+  githubUrl:
+    process.env.NEXT_PUBLIC_GITHUB_URL ??
+    "https://github.com/20140103/AudioFactory",
 } as const

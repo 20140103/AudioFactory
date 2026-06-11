@@ -10,7 +10,9 @@ import * as React from "react"
 import { SidebarNavigation } from "./sidebar-navigation"
 import { MobileSidebar } from "./mobile-sidebar"
 import { Header } from "./header"
+import { GitHubNavLink } from "./github-nav-link"
 import { cn } from "@/lib/utils"
+import { useAuth } from "@/lib/context/auth-context"
 
 interface MainLayoutProps {
   children: React.ReactNode
@@ -18,6 +20,8 @@ interface MainLayoutProps {
 }
 
 export function MainLayout({ children, showHeader = false }: MainLayoutProps) {
+  const { user } = useAuth()
+
   return (
     <div className="flex min-h-screen">
       {/* Desktop Sidebar Navigation - Fixed on left */}
@@ -25,6 +29,12 @@ export function MainLayout({ children, showHeader = false }: MainLayoutProps) {
 
       {/* Mobile Sidebar */}
       <MobileSidebar />
+
+      {user && (
+        <div className="lg:hidden fixed top-4 right-4 z-50">
+          <GitHubNavLink className="border bg-background shadow-sm" />
+        </div>
+      )}
 
       {/* Main Content Area */}
       <div className={cn("flex-1", "lg:ml-64")}>

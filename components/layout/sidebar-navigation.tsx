@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { Mic, FolderOpen, FileAudio, FileText, Settings, Zap } from "lucide-react"
 import { ProjectSwitcher } from "@/components/layout/project-switcher"
 import { QuotaDisplay } from "@/components/layout/quota-display"
+import { GitHubNavLink } from "@/components/layout/github-nav-link"
 import { useAuth } from "@/lib/context/auth-context"
 
 interface NavItem {
@@ -80,12 +81,14 @@ export function SidebarNavigation() {
         })}
       </nav>
 
-      {/* Quota Display - Fixed at bottom */}
-      {user && (
-        <div className="px-4 py-4 border-t">
-          <QuotaDisplay />
+      {/* GitHub + Quota */}
+      <div className="px-4 py-4 border-t space-y-3">
+        <div className="flex items-center gap-2 px-1">
+          <GitHubNavLink />
+          <span className="text-sm text-muted-foreground">GitHub</span>
         </div>
-      )}
+        {user && <QuotaDisplay />}
+      </div>
     </aside>
   )
 }

@@ -13,6 +13,7 @@ import { LogoutButton } from "@/components/auth/logout-button"
 import { LoginDialog } from "@/components/auth/login-dialog"
 import { SignUpDialog } from "@/components/auth/signup-dialog"
 import { Mic, User } from "lucide-react"
+import { GitHubNavLink } from "@/components/layout/github-nav-link"
 
 export function Header() {
   const { user, loading } = useAuth()
@@ -86,6 +87,7 @@ export function Header() {
                 <Button onClick={() => setSignupOpen(true)}>注册</Button>
               </>
             )}
+            <GitHubNavLink />
           </div>
         </div>
       </header>
