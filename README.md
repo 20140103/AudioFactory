@@ -38,7 +38,7 @@ AudioFactory 是一个基于 Next.js 15 的全栈 Web 应用，面向内容创�
 |------|------|
 | 真实 TTS API 集成（Story 1.5） | 前端已完成，后端待接入 Azure |
 | Cloudflare 生产部署流水线 | 基础 `wrangler.toml` 已配置，CI/CD 待完善 |
-| 设置页 `/settings` | 路由已规划，页面待实现 |
+| 设置页 `/settings` | 账户、默认参数、通知偏好、修改密码 |
 | 配额管理、搜索过滤、系统管理等 Epic | 见 `_bmad-output/` 规划文档 |
 
 ---

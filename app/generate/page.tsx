@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -14,27 +14,26 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
-  CardFooter,
 } from "@/components/ui/card"
 import { Alert, AlertDescription, AlertTitle, AlertIcon } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
 import { SkipToContent } from "@/components/ui/skip-to-content"
 import { AudioPlayer } from "@/components/ui/audio-player"
-import { Info } from "lucide-react"
+import { Headphones, Save } from "lucide-react"
 import { Header } from "@/components/layout/header"
 import { SidebarNavigation } from "@/components/layout/sidebar-navigation"
 import { useAuth } from "@/lib/context/auth-context"
 import { cn } from "@/lib/utils"
 import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
+import { USER_QUOTA_QUERY_KEY } from "@/lib/hooks/use-user-quota"
 
 // Mock data for guest experience
 const GUEST_LIMITS = {
-  maxTextLength: 500,
-  maxDailyGenerations: 5,
-  availableLanguages: 5,
-  voicesPerLanguage: 3,
+  maxDailyDownloads: 5,
 }
+
+const GUEST_DOWNLOADED_KEYS_STORAGE = "guest-downloaded-keys"
+
+const MAX_TEXT_LENGTH = 5000
 
 // Mock language and voice data
 const MOCK_LANGUAGES = [
@@ -98,8 +97,74 @@ interface GenerationFormState {
 // Default preset texts for quick selection
 const DEFAULT_TEXTS = ["你好", "吃饭", "出门", "抱抱", "等一会儿"]
 
+interface PreviewAudio {
+  url: string
+  audioBase64: string
+  previewId?: string
+  format: string
+  duration: number
+  filename: string
+  paramsKey: string
+  savedId?: string
+}
+
+function buildParamsKey(state: GenerationFormState): string {
+  return JSON.stringify({
+    text: state.text,
+    language: state.language,
+    voice: state.voice,
+    style: state.style || "",
+    speed: state.speed,
+    groupId: state.groupId || "",
+  })
+}
+
+function createAudioBlobUrl(base64: string, format: string): string {
+  const mime =
+    format === "mp3" ? "audio/mpeg" : format === "wav" ? "audio/wav" : `audio/${format}`
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return URL.createObjectURL(new Blob([bytes], { type: mime }))
+}
+
+function getDownloadTrackKey(preview: PreviewAudio): string {
+  return preview.previewId ?? preview.paramsKey
+}
+
+function loadDownloadedKeys(): Set<string> {
+  if (typeof window === "undefined") return new Set()
+  try {
+    const raw = sessionStorage.getItem(GUEST_DOWNLOADED_KEYS_STORAGE)
+    return new Set(raw ? JSON.parse(raw) : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDownloadedKeys(keys: Set<string>) {
+  sessionStorage.setItem(GUEST_DOWNLOADED_KEYS_STORAGE, JSON.stringify([...keys]))
+}
+
+function buildGenerationPayload(
+  formState: GenerationFormState,
+  extra?: Record<string, unknown>
+) {
+  return {
+    text: formState.text,
+    languageCode: formState.language,
+    voiceId: formState.voice,
+    style: formState.style || undefined,
+    speed: formState.speed,
+    groupId: formState.groupId || undefined,
+    ...extra,
+  }
+}
+
 function GeneratePageContent() {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
+  const isGuest = !loading && !user
+  const queryClient = useQueryClient()
   const searchParams = useSearchParams()
 
   // Set default values: Chinese language, first Chinese voice, normal speed
@@ -129,6 +194,36 @@ function GeneratePageContent() {
     staleTime: 60000, // 1 minute
   })
 
+  // Load user default preferences when logged in (unless template URL param)
+  useEffect(() => {
+    const templateId = searchParams?.get("template")
+    if (!user || templateId) return
+
+    fetch("/api/users/settings", { credentials: "include" })
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = await parseApiData<{
+          profile: {
+            preferences: {
+              defaultGeneration: {
+                languageCode: string
+                voiceId: string
+                speed: number
+              }
+            }
+          }
+        }>(res)
+        const defaults = data.profile.preferences.defaultGeneration
+        setFormState((prev) => ({
+          ...prev,
+          language: defaults.languageCode,
+          voice: defaults.voiceId,
+          speed: defaults.speed,
+        }))
+      })
+      .catch(() => {})
+  }, [user, searchParams])
+
   // Load template if template ID is in URL
   useEffect(() => {
     const templateId = searchParams?.get("template")
@@ -156,15 +251,44 @@ function GeneratePageContent() {
     }
   }, [searchParams, user])
 
-  const [isGenerating, setIsGenerating] = useState(false)
+  const [isPreviewing, setIsPreviewing] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [isDownloading, setIsDownloading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [generatedAudio, setGeneratedAudio] = useState<{
-    url: string
-    filename: string
-    duration: number
-    id?: string
-  } | null>(null)
-  const [dailyUsage, setDailyUsage] = useState(0) // Mock daily usage counter
+  const [previewAudio, setPreviewAudio] = useState<PreviewAudio | null>(null)
+  const [guestDownloadUsage, setGuestDownloadUsage] = useState(0)
+  const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(() => new Set())
+
+  const paramsKey = buildParamsKey(formState)
+
+  useEffect(() => {
+    if (previewAudio && previewAudio.paramsKey !== paramsKey) {
+      if (previewAudio.url.startsWith("blob:")) {
+        URL.revokeObjectURL(previewAudio.url)
+      }
+      setPreviewAudio(null)
+    }
+  }, [paramsKey, previewAudio])
+
+  useEffect(() => {
+    return () => {
+      if (previewAudio?.url.startsWith("blob:")) {
+        URL.revokeObjectURL(previewAudio.url)
+      }
+    }
+  }, [previewAudio?.url])
+
+  useEffect(() => {
+    if (!isGuest) return
+    setDownloadedKeys(loadDownloadedKeys())
+    fetch("/api/guest/usage", { credentials: "include" })
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = await parseApiData<{ used: number }>(res)
+        setGuestDownloadUsage(data.used)
+      })
+      .catch(() => {})
+  }, [isGuest])
 
   const availableVoices = formState.language
     ? MOCK_VOICES[formState.language] || []
@@ -173,7 +297,7 @@ function GeneratePageContent() {
   // Enhanced text validation
   const textLength = formState.text.length
   const minLength = 1
-  const maxLength = GUEST_LIMITS.maxTextLength
+  const maxLength = MAX_TEXT_LENGTH
   const warningThreshold = Math.floor(maxLength * 0.9) // 90% of max
 
   const getTextValidation = () => {
@@ -251,80 +375,206 @@ function GeneratePageContent() {
     }
   }
 
-  const handleGenerate = async () => {
+  const handlePreview = async () => {
     if (!isFormValid) return
 
-    // Check daily limit for guests
-    if (!user && dailyUsage >= GUEST_LIMITS.maxDailyGenerations) {
-      // Will show limit reached message
-      return
-    }
-
-    setIsGenerating(true)
+    setIsPreviewing(true)
     setError(null)
 
     try {
       const response = await fetch("/api/audio/generate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          text: formState.text,
-          languageCode: formState.language,
-          voiceId: formState.voice,
-          style: formState.style || undefined,
-          speed: formState.speed,
-          groupId: formState.groupId || undefined,
-        }),
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(buildGenerationPayload(formState, { save: false })),
       })
 
       const result = await parseApiJson<{
-        url: string
+        saved: boolean
+        previewId?: string
+        audioBase64?: string
+        url?: string
         format: string
-        duration?: number
-        id?: string | null
+        duration?: number | null
       }>(response)
 
       if (result.status === "error") {
-        throw new Error(result.error.message || "音频生成失败")
+        throw new Error(result.error.message || "试听生成失败")
       }
 
-      // Success - set generated audio
-      setGeneratedAudio({
-        url: result.data.url,
-        filename: `audio-${Date.now()}.${result.data.format}`,
-        duration: result.data.duration || 0,
-        id: result.data.id ?? undefined,
+      const { format, duration: rawDuration } = result.data
+      const duration = rawDuration ?? 0
+      let url: string
+      let audioBase64 = result.data.audioBase64 ?? ""
+
+      if (audioBase64) {
+        url = createAudioBlobUrl(audioBase64, format)
+      } else if (result.data.url) {
+        url = result.data.url
+        audioBase64 = ""
+      } else {
+        throw new Error("试听音频数据无效")
+      }
+
+      if (previewAudio?.url.startsWith("blob:")) {
+        URL.revokeObjectURL(previewAudio.url)
+      }
+
+      setPreviewAudio({
+        url,
+        audioBase64,
+        previewId: result.data.previewId,
+        format,
+        duration,
+        filename: `preview-${Date.now()}.${format}`,
+        paramsKey,
       })
-
-      // Update daily usage for guests
-      if (!user) {
-        setDailyUsage((prev) => prev + 1)
-      }
-    } catch (error) {
-      console.error("Generation error:", error)
-      setError(error instanceof Error ? error.message : "音频生成失败，请稍后重试")
+    } catch (err) {
+      console.error("Preview error:", err)
+      setError(err instanceof Error ? err.message : "试听生成失败，请稍后重试")
     } finally {
-      setIsGenerating(false)
+      setIsPreviewing(false)
     }
   }
 
-  const handleDownload = () => {
-    if (!generatedAudio) return
+  const handleSave = async () => {
+    if (!user || isGuest) return
+    if (!isFormValid || !previewAudio || previewAudio.paramsKey !== paramsKey) return
 
-    // Use download endpoint if we have an ID, otherwise use direct URL
-    if (generatedAudio.id) {
-      window.location.href = `/api/audio/${generatedAudio.id}/download`
-    } else {
-      // Fallback to direct URL download
-      const link = document.createElement("a")
-      link.href = generatedAudio.url
-      link.download = generatedAudio.filename
-      document.body.appendChild(link)
-      link.click()
-      document.body.removeChild(link)
+    setIsSaving(true)
+    setError(null)
+
+    try {
+      const response = await fetch("/api/audio/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(
+          buildGenerationPayload(formState, {
+            save: true,
+            previewId: previewAudio.previewId,
+            ...(previewAudio.previewId
+              ? {}
+              : {
+                  audioBase64: previewAudio.audioBase64 || undefined,
+                  format: previewAudio.format,
+                  duration: previewAudio.duration || undefined,
+                }),
+          })
+        ),
+      })
+
+      const result = await parseApiJson<{
+        saved: boolean
+        id?: string | null
+        url: string
+        format: string
+        duration?: number
+      }>(response)
+
+      if (result.status === "error") {
+        throw new Error(result.error.message || "保存失败")
+      }
+
+      setPreviewAudio((prev) =>
+        prev
+          ? {
+              ...prev,
+              savedId: result.data.id ?? undefined,
+              url: result.data.url,
+            }
+          : null
+      )
+
+      queryClient.invalidateQueries({ queryKey: USER_QUOTA_QUERY_KEY })
+    } catch (err) {
+      console.error("Save error:", err)
+      setError(err instanceof Error ? err.message : "保存失败，请稍后重试")
+    } finally {
+      setIsSaving(false)
     }
+  }
+
+  const handleDownload = async () => {
+    if (!previewAudio || isDownloading) return
+
+    const trackKey = getDownloadTrackKey(previewAudio)
+    const alreadyDownloaded = downloadedKeys.has(trackKey)
+
+    if (isGuest && !alreadyDownloaded) {
+      setIsDownloading(true)
+      setError(null)
+
+      try {
+        const response = await fetch("/api/guest/download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            previewId: previewAudio.previewId,
+            contentKey: previewAudio.paramsKey,
+          }),
+        })
+
+        const result = await parseApiJson<{
+          counted?: boolean
+          used?: number
+          kvEnabled?: boolean
+        }>(response)
+
+        if (result.status === "error") {
+          throw new Error(result.error.message || "下载失败")
+        }
+
+        if (result.data.kvEnabled === false) {
+          if (guestDownloadUsage >= GUEST_LIMITS.maxDailyDownloads) {
+            throw new Error(
+              `已达到今日下载限制（${GUEST_LIMITS.maxDailyDownloads} 次）`
+            )
+          }
+          setGuestDownloadUsage((prev) => prev + 1)
+        } else if (result.data.counted) {
+          setGuestDownloadUsage(result.data.used ?? guestDownloadUsage)
+        }
+
+        const nextKeys = new Set(downloadedKeys).add(trackKey)
+        setDownloadedKeys(nextKeys)
+        saveDownloadedKeys(nextKeys)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "下载失败，请稍后重试")
+        setIsDownloading(false)
+        return
+      }
+
+      setIsDownloading(false)
+    }
+
+    if (previewAudio.savedId && user) {
+      window.location.href = `/api/audio/${previewAudio.savedId}/download?download=1`
+      return
+    }
+
+    const link = document.createElement("a")
+    link.href = previewAudio.url
+    link.download = previewAudio.filename
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
+  const currentDownloadKey = previewAudio ? getDownloadTrackKey(previewAudio) : null
+  const guestCanDownloadNew =
+    !isGuest ||
+    !currentDownloadKey ||
+    guestDownloadUsage < GUEST_LIMITS.maxDailyDownloads ||
+    downloadedKeys.has(currentDownloadKey)
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-muted-foreground">加载中...</p>
+      </div>
+    )
   }
 
   return (
@@ -334,46 +584,34 @@ function GeneratePageContent() {
 
       {/* Main Content */}
       <div className={cn("flex-1", user && "ml-64")}>
-        {!user && <Header />}
-        <main className="flex-1 container mx-auto p-4 mobile-sm:p-4 mobile-md:p-4 tablet:p-6 desktop:p-8">
+        {isGuest && <Header />}
+        <main className="flex-1 container mx-auto p-4 tablet:p-6 desktop:p-8 pb-36 lg:pb-8">
           <SkipToContent />
-          <div id="main-content" className={cn(
-            "mx-auto space-y-6",
-            user ? "max-w-6xl" : "max-w-3xl"
-          )}>
-            {/* Page Header - Simplified for guests */}
+          <div
+            id="main-content"
+            className={cn("mx-auto space-y-4", "max-w-6xl")}
+          >
             {user && (
-              <div className="space-y-2">
-                <h1 className="text-3xl mobile-sm:text-2xl tablet:text-3xl desktop:text-4xl font-bold">
-                  音频生成
-                </h1>
-                <p className="text-muted-foreground">
-                  输入文本并选择参数，生成高质量的语音音频
+              <div className="space-y-1">
+                <h1 className="text-2xl tablet:text-3xl font-bold">音频生成</h1>
+                <p className="text-sm text-muted-foreground">
+                  左侧编辑文本与参数，右侧试听并保存
                 </p>
               </div>
             )}
 
-            <div className={cn(
-              "grid gap-6",
-              user ? "grid-cols-1 lg:grid-cols-3" : "grid-cols-1"
-            )}>
-              {/* Main Form - Maximized for guests */}
-              <div className={cn(
-                "space-y-6",
-                user ? "lg:col-span-2" : "w-full"
-              )}>
+            <div className="grid gap-6 lg:grid-cols-5 lg:items-start">
+              {/* 左侧：文本 + TTS 参数 */}
+              <div className="lg:col-span-3 space-y-4">
                 <Card className={cn(
                   user ? "" : "border-2 border-purple-200 shadow-lg"
                 )}>
                   {user && (
-                    <CardHeader>
-                      <CardTitle>生成参数</CardTitle>
-                      <CardDescription>
-                        配置音频生成的文本和语音参数
-                      </CardDescription>
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-lg">文本与语音参数</CardTitle>
                     </CardHeader>
                   )}
-                  {!user && (
+                  {isGuest && (
                     <CardHeader className="pb-4">
                       <CardTitle className="text-2xl">
                         输入文本，立即生成
@@ -383,46 +621,36 @@ function GeneratePageContent() {
                       </CardDescription>
                     </CardHeader>
                   )}
-                  <CardContent className={cn(
-                    "space-y-6",
-                    !user && "pt-6"
-                  )}>
+                  <CardContent className={cn("space-y-4", isGuest && "pt-6")}>
                     {/* Text Input */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <Label htmlFor="text-input" className={cn(
-                          !user && "text-lg font-semibold"
+                          isGuest && "text-lg font-semibold"
                         )}>
                           {user ? "文本内容" : "输入要转换的文本"}
                         </Label>
-                        {user && (
-                          <span
-                            className={`text-sm font-medium ${!textValidation.isValid
-                              ? "text-destructive"
-                              : textValidation.warning
-                                ? "text-warning"
-                                : "text-muted-foreground"
-                              }`}
-                          >
-                            {textLength} / {maxLength} 字符
-                          </span>
-                        )}
-                        {!user && textLength > 0 && (
-                          <span className="text-sm text-muted-foreground">
-                            {textLength} 字符
-                          </span>
-                        )}
+                        <span
+                          className={`text-sm font-medium ${!textValidation.isValid
+                            ? "text-destructive"
+                            : textValidation.warning
+                              ? "text-warning"
+                              : "text-muted-foreground"
+                            }`}
+                        >
+                          {textLength} / {maxLength} 字符
+                        </span>
                       </div>
                       <Textarea
                         id="text-input"
                         placeholder={user
-                          ? "输入要转换为语音的文本（至少1个字符，最多500字符）..."
+                          ? `输入要转换为语音的文本（至少1个字符，最多${maxLength}字符）...`
                           : "例如：抱抱、坐下、过来..."}
                         value={formState.text}
                         onChange={handleTextChange}
-                        rows={user ? 6 : 4}
+                        rows={user ? 4 : 4}
                         className={cn(
-                          !user && "text-lg"
+                          isGuest && "text-lg"
                         )}
                         error={!textValidation.isValid && !!textValidation.error}
                         errorMessage={textValidation.error}
@@ -443,7 +671,7 @@ function GeneratePageContent() {
                             输入要转换为语音的文本
                           </p>
                         )}
-                        {!user && (
+                        {isGuest && (
                           <p
                             id="text-input-help"
                             className="text-xs text-muted-foreground"
@@ -461,11 +689,11 @@ function GeneratePageContent() {
                       {/* Quick text selection buttons - More prominent for guests */}
                       <div className={cn(
                         "flex flex-wrap gap-2 mt-2",
-                        !user && "mt-4"
+                        isGuest && "mt-4"
                       )}>
                         <span className={cn(
                           "text-xs text-muted-foreground self-center mr-2",
-                          !user && "text-sm"
+                          isGuest && "text-sm"
                         )}>
                           {user ? "快速选择：" : "或选择示例："}
                         </span>
@@ -488,62 +716,120 @@ function GeneratePageContent() {
                       </div>
                     </div>
 
-                    {user && <Separator />}
-
-                    {/* Language Selection - Collapsed for guests */}
                     {user && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
                           <Label htmlFor="language-select">语言</Label>
-                          {formState.language && (
-                            <Badge variant="secondary" className="text-xs">
-                              {MOCK_LANGUAGES.find(
-                                (l) => l.value === formState.language
-                              )?.label}
-                            </Badge>
-                          )}
-                        </div>
-                        <Select
-                          id="language-select"
-                          value={formState.language}
-                          onChange={handleLanguageChange}
-                          aria-describedby="language-select-help language-select-status"
-                          aria-live="polite"
-                        >
-                          <option value="">选择语言</option>
-                          {MOCK_LANGUAGES.map((lang) => (
-                            <option key={lang.value} value={lang.value}>
-                              {lang.label}
-                            </option>
-                          ))}
-                        </Select>
-                        <div id="language-select-status" className="sr-only" aria-live="polite">
-                          {formState.language
-                            ? `已选择语言：${MOCK_LANGUAGES.find(
-                              (l) => l.value === formState.language
-                            )?.label
-                            }`
-                            : "未选择语言"}
-                        </div>
-                        {user && (
-                          <p
-                            id="language-select-help"
-                            className="text-xs text-muted-foreground"
+                          <Select
+                            id="language-select"
+                            value={formState.language}
+                            onChange={handleLanguageChange}
+                            aria-describedby="language-select-status"
+                            aria-live="polite"
                           >
-                            选择音频语言
-                          </p>
+                            <option value="">选择语言</option>
+                            {MOCK_LANGUAGES.map((lang) => (
+                              <option key={lang.value} value={lang.value}>
+                                {lang.label}
+                              </option>
+                            ))}
+                          </Select>
+                          <div id="language-select-status" className="sr-only" aria-live="polite">
+                            {formState.language
+                              ? `已选择语言：${MOCK_LANGUAGES.find((l) => l.value === formState.language)?.label}`
+                              : "未选择语言"}
+                          </div>
+                        </div>
+
+                        {formState.language && (
+                          <div className="space-y-1.5">
+                            <Label htmlFor="voice-select">语音</Label>
+                            <Select
+                              id="voice-select"
+                              value={formState.voice}
+                              onChange={handleVoiceChange}
+                              disabled={!formState.language}
+                              aria-describedby="voice-select-status"
+                              aria-live="polite"
+                            >
+                              <option value="">选择语音</option>
+                              {availableVoices.map((voice) => (
+                                <option key={voice.value} value={voice.value}>
+                                  {voice.label}
+                                </option>
+                              ))}
+                            </Select>
+                            <div id="voice-select-status" className="sr-only" aria-live="polite">
+                              {formState.voice
+                                ? `已选择语音：${availableVoices.find((v) => v.value === formState.voice)?.label}`
+                                : "未选择语音"}
+                            </div>
+                          </div>
                         )}
-                        {!user && (
-                          <p
-                            id="language-select-help"
-                            className="text-xs text-muted-foreground"
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor="style-select">风格（可选）</Label>
+                          <Select
+                            id="style-select"
+                            value={formState.style || ""}
+                            onChange={handleStyleChange}
                           >
-                            已预设为中文，可直接使用
-                          </p>
+                            <option value="">默认</option>
+                            {MOCK_STYLES.map((style) => (
+                              <option key={style.value} value={style.value}>
+                                {style.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <Label htmlFor="speed-input">语速</Label>
+                            <span className="text-xs text-muted-foreground">
+                              {formState.speed.toFixed(1)}x
+                            </span>
+                          </div>
+                          <input
+                            id="speed-input"
+                            type="range"
+                            min="0.5"
+                            max="2.0"
+                            step="0.1"
+                            value={formState.speed}
+                            onChange={handleSpeedChange}
+                            className="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer"
+                            aria-label="语速调整"
+                          />
+                        </div>
+
+                        {groupsData && (
+                          <div className="space-y-1.5 sm:col-span-2">
+                            <Label htmlFor="group-select">分组（可选）</Label>
+                            <Select
+                              id="group-select"
+                              value={formState.groupId || ""}
+                              onChange={(e) => {
+                                setFormState((prev) => ({
+                                  ...prev,
+                                  groupId: e.target.value || null,
+                                }))
+                              }}
+                            >
+                              <option value="">未分组</option>
+                              {(groupsData as Array<{ id: string; name: string }>).map((group) => (
+                                <option key={group.id} value={group.id}>
+                                  {group.name}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
                         )}
                       </div>
                     )}
-                    {!user && (
+
+                    {/* 访客：预设参数摘要 */}
+                    {isGuest && (
                       <div className="p-3 bg-muted/30 rounded-lg border border-border">
                         <p className="text-xs text-muted-foreground">
                           <span className="font-medium">当前配置：</span>
@@ -557,351 +843,173 @@ function GeneratePageContent() {
                       </div>
                     )}
 
-                    {/* Voice Selection - Hidden for guests */}
-                    {user && formState.language && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label htmlFor="voice-select">语音</Label>
-                          {formState.voice && (
-                            <Badge variant="secondary" className="text-xs">
-                              {
-                                availableVoices.find(
-                                  (v) => v.value === formState.voice
-                                )?.label
-                              }
-                            </Badge>
-                          )}
-                        </div>
-                        <Select
-                          id="voice-select"
-                          value={formState.voice}
-                          onChange={handleVoiceChange}
-                          disabled={!formState.language}
-                          aria-describedby="voice-select-help voice-select-status"
-                          aria-live="polite"
-                        >
-                          <option value="">选择语音</option>
-                          {availableVoices.map((voice) => (
-                            <option key={voice.value} value={voice.value}>
-                              {voice.label}
-                              {voice.description ? ` - ${voice.description}` : ""}
-                            </option>
-                          ))}
-                        </Select>
-                        <div id="voice-select-status" className="sr-only" aria-live="polite">
-                          {formState.voice
-                            ? `已选择语音：${availableVoices.find(
-                              (v) => v.value === formState.voice
-                            )?.label
-                            }`
-                            : "未选择语音"}
-                        </div>
-                        {formState.voice && (
-                          <div className="mt-1 p-2 bg-muted/50 rounded-md border border-border">
-                            <p className="text-xs text-muted-foreground">
-                              <span className="font-medium">描述：</span>
-                              {
-                                availableVoices.find(
-                                  (v) => v.value === formState.voice
-                                )?.description || "无描述"
-                              }
-                            </p>
-                          </div>
-                        )}
-                        {user && (
-                          <p
-                            id="voice-select-help"
-                            className="text-xs text-muted-foreground"
-                          >
-                            选择语音风格
-                          </p>
-                        )}
-                        {!user && (
-                          <p
-                            id="voice-select-help"
-                            className="text-xs text-muted-foreground"
-                          >
-                            已预设为推荐语音，可直接使用
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {user && <Separator />}
-
-                    {/* Style Selection (Optional) - Collapsed for guests */}
-                    {user && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Label htmlFor="style-select">风格 (可选)</Label>
-                            <Badge variant="outline" className="text-xs">
-                              可选
-                            </Badge>
-                          </div>
-                          {formState.style && (
-                            <Badge variant="secondary" className="text-xs">
-                              {
-                                MOCK_STYLES.find((s) => s.value === formState.style)
-                                  ?.label
-                              }
-                            </Badge>
-                          )}
-                        </div>
-                        <Select
-                          id="style-select"
-                          value={formState.style || ""}
-                          onChange={handleStyleChange}
-                          aria-describedby="style-select-help"
-                        >
-                          <option value="">默认风格</option>
-                          {MOCK_STYLES.map((style) => (
-                            <option key={style.value} value={style.value}>
-                              {style.label}
-                            </option>
-                          ))}
-                        </Select>
-                        <p
-                          id="style-select-help"
-                          className="text-xs text-muted-foreground"
-                        >
-                          风格参数为可选，某些 TTS 提供商可能不支持
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Group Selection (Only for authenticated users) */}
-                    {user && groupsData && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label htmlFor="group-select">分配到分组 (可选)</Label>
-                          <Badge variant="outline" className="text-xs">
-                            可选
-                          </Badge>
-                        </div>
-                        <Select
-                          id="group-select"
-                          value={formState.groupId || ""}
-                          onChange={(e) => {
-                            setFormState((prev) => ({
-                              ...prev,
-                              groupId: e.target.value || null,
-                            }))
-                          }}
-                        >
-                          <option value="">未分组</option>
-                          {groupsData.map((group: any) => (
-                            <option key={group.id} value={group.id}>
-                              {group.name}
-                            </option>
-                          ))}
-                        </Select>
-                        <p className="text-xs text-muted-foreground">
-                          选择分组后，生成的音频文件将自动分配到该分组
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Speed/Rate Selection - Simplified for guests */}
-                    <div className={cn("space-y-2", !user && "hidden")}>
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="speed-input">语速</Label>
-                        <Badge variant="secondary" className="text-xs">
-                          {formState.speed.toFixed(1)}x
-                        </Badge>
-                      </div>
-                      <input
-                        id="speed-input"
-                        type="range"
-                        min="0.5"
-                        max="2.0"
-                        step="0.1"
-                        value={formState.speed}
-                        onChange={handleSpeedChange}
-                        className="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                        aria-label="语速调整"
-                        aria-valuemin={0.5}
-                        aria-valuemax={2.0}
-                        aria-valuenow={formState.speed}
-                        aria-describedby="speed-input-help"
-                      />
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>0.5x (慢)</span>
-                        <span>1.0x (正常)</span>
-                        <span>2.0x (快)</span>
-                      </div>
-                      <p id="speed-input-help" className="text-xs text-muted-foreground">
-                        语速范围：0.5x 到 2.0x（0.5x = 慢速，1.0x = 正常，2.0x = 快速）
-                      </p>
-                    </div>
                   </CardContent>
-                  <CardFooter className={cn(
-                    "flex flex-col gap-4",
-                    !user && "pt-6"
-                  )}>
-                    <Button
-                      onClick={handleGenerate}
-                      disabled={
-                        !isFormValid ||
-                        isGenerating ||
-                        dailyUsage >= GUEST_LIMITS.maxDailyGenerations
-                      }
-                      isLoading={isGenerating}
-                      className={cn(
-                        "w-full",
-                        !user && "h-14 text-lg bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-700 hover:to-cyan-600"
-                      )}
-                      size="lg"
-                    >
-                      {isGenerating
-                        ? "生成中..."
-                        : dailyUsage >= GUEST_LIMITS.maxDailyGenerations
-                          ? "今日生成次数已用完"
-                          : user
-                            ? "生成音频"
-                            : "立即生成音频"}
-                    </Button>
-                    {!isFormValid && (
-                      <p className="text-sm text-muted-foreground text-center">
-                        请输入文本内容
-                      </p>
-                    )}
-                    {dailyUsage >= GUEST_LIMITS.maxDailyGenerations && (
-                      <div className="text-center space-y-2">
-                        <p className="text-sm text-destructive">
-                          已达到每日生成限制（{GUEST_LIMITS.maxDailyGenerations}次）
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          注册账户可享受无限生成功能
-                        </p>
-                      </div>
-                    )}
-                    {!user && dailyUsage > 0 && dailyUsage < GUEST_LIMITS.maxDailyGenerations && (
-                      <p className="text-xs text-muted-foreground text-center">
-                        今日已生成 {dailyUsage} 次，还可生成 {GUEST_LIMITS.maxDailyGenerations - dailyUsage} 次
-                      </p>
-                    )}
-                  </CardFooter>
                 </Card>
-
-                {/* Error Display */}
-                {error && (
-                  <Alert variant="error">
-                    <AlertIcon variant="error" />
-                    <AlertTitle>生成失败</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                )}
-
-                {/* Audio Preview Player */}
-                {generatedAudio && (
-                  <Card className={cn(
-                    !user && "border-2 border-green-200 shadow-lg"
-                  )}>
-                    <CardHeader>
-                      <CardTitle className={cn(
-                        !user && "text-xl"
-                      )}>
-                        {user ? "音频预览" : "✓ 生成成功！"}
-                      </CardTitle>
-                      {user && (
-                        <CardDescription>
-                          预览生成的音频，确认无误后可以下载
-                        </CardDescription>
-                      )}
-                      {!user && (
-                        <CardDescription>
-                          您的音频已生成，可以预览和下载
-                        </CardDescription>
-                      )}
-                    </CardHeader>
-                    <CardContent>
-                      <AudioPlayer
-                        src={generatedAudio.url}
-                        title="生成的音频"
-                        onDownload={handleDownload}
-                        showDownload={true}
-                      />
-                      {!user && (
-                        <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-950 rounded-lg border border-blue-200 dark:border-blue-800">
-                          <p className="text-sm text-blue-900 dark:text-blue-100">
-                            💡 <strong>提示：</strong>注册账户后可保存音频文件、使用分组管理和批量生成功能
-                          </p>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
               </div>
 
-              {/* Sidebar - Info Panel (Only for authenticated users) */}
-              {user && (
-                // Authenticated users: Show quota and parameter summary
-                <div className="lg:col-span-1 space-y-4">
-                  {/* Quota Display - Will be shown in sidebar, but can also show here */}
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2">
-                        <Info className="h-5 w-5" />
-                        配额信息
+              {/* 右侧：固定试听与保存面板 */}
+              <div className="lg:col-span-2">
+                <div
+                  className={cn(
+                    "space-y-4",
+                    "max-lg:fixed max-lg:bottom-0 max-lg:left-0 max-lg:right-0 max-lg:z-30",
+                    "max-lg:border-t max-lg:bg-background/95 max-lg:backdrop-blur max-lg:p-4 max-lg:shadow-[0_-4px_24px_rgba(0,0,0,0.08)]",
+                    "lg:sticky lg:top-6 lg:self-start"
+                  )}
+                >
+                  {error && (
+                    <Alert variant="error">
+                      <AlertIcon variant="error" />
+                      <AlertTitle>操作失败</AlertTitle>
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
+
+                  <Card className={cn(isGuest && "border-2 border-purple-200 shadow-lg")}>
+                    <CardHeader className="pb-3 max-lg:hidden">
+                      <CardTitle className="text-lg">
+                        {isGuest
+                          ? "试听与下载"
+                          : previewAudio?.savedId
+                            ? "✓ 已保存"
+                            : "试听与保存"}
                       </CardTitle>
+                      <CardDescription className="text-xs">
+                        {isGuest
+                          ? previewAudio
+                            ? "满意后下载到本地"
+                            : "配置完成后点击试听"
+                          : previewAudio
+                            ? previewAudio.savedId
+                              ? "可在音频库查看或下载"
+                              : "满意后保存到音频库"
+                            : "配置完成后点击试听"}
+                      </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="text-sm text-muted-foreground">
-                        <p>配额信息已在侧边栏显示</p>
-                        <p className="mt-2">您可以查看配额使用情况和剩余配额</p>
+                    <CardContent className="space-y-4 max-lg:pt-4">
+                      {previewAudio ? (
+                        <AudioPlayer
+                          src={previewAudio.url}
+                          title="试听音频"
+                          onDownload={() => {
+                            void handleDownload()
+                          }}
+                          showDownload={!isGuest || guestCanDownloadNew}
+                        />
+                      ) : (
+                        <div className="hidden lg:block rounded-lg border border-dashed bg-muted/30 px-4 py-6 text-center text-sm text-muted-foreground">
+                          尚未生成试听，请先点击「试听」
+                        </div>
+                      )}
+
+                      <div className="flex flex-col gap-2">
+                        <Button
+                          onClick={handlePreview}
+                          disabled={!isFormValid || isPreviewing || isSaving || isDownloading}
+                          isLoading={isPreviewing}
+                          className={cn(
+                            "w-full",
+                            isGuest &&
+                              "h-12 bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-700 hover:to-cyan-600"
+                          )}
+                          size="lg"
+                        >
+                          <Headphones className="mr-2 h-4 w-4" />
+                          {isPreviewing
+                            ? "生成试听中..."
+                            : previewAudio
+                              ? "重新试听"
+                              : "试听"}
+                        </Button>
+
+                        {user && previewAudio && !previewAudio.savedId && (
+                          <Button
+                            onClick={handleSave}
+                            disabled={
+                              isSaving ||
+                              isPreviewing ||
+                              isDownloading ||
+                              previewAudio.paramsKey !== paramsKey
+                            }
+                            isLoading={isSaving}
+                            variant="secondary"
+                            className="w-full"
+                            size="lg"
+                          >
+                            <Save className="mr-2 h-4 w-4" />
+                            {isSaving ? "保存中..." : "保存到音频库"}
+                          </Button>
+                        )}
+
+                        {isGuest && previewAudio && (
+                          <Button
+                            onClick={() => {
+                              void handleDownload()
+                            }}
+                            disabled={isDownloading || !guestCanDownloadNew}
+                            isLoading={isDownloading}
+                            variant="secondary"
+                            className="w-full"
+                            size="lg"
+                          >
+                            {isDownloading ? "准备下载..." : "下载音频"}
+                          </Button>
+                        )}
                       </div>
+
+                      {!isFormValid && (
+                        <p className="text-xs text-muted-foreground text-center">
+                          请完善文本与语音参数
+                        </p>
+                      )}
+
+                      {isGuest && guestDownloadUsage >= GUEST_LIMITS.maxDailyDownloads && (
+                        <p className="text-xs text-destructive text-center">
+                          已达到今日下载限制（{GUEST_LIMITS.maxDailyDownloads} 次），注册后可无限下载并保存
+                        </p>
+                      )}
+
+                      {isGuest && guestDownloadUsage > 0 && guestDownloadUsage < GUEST_LIMITS.maxDailyDownloads && (
+                        <p className="text-xs text-muted-foreground text-center">
+                          今日已下载 {guestDownloadUsage} 次，还可下载 {GUEST_LIMITS.maxDailyDownloads - guestDownloadUsage} 次新音频
+                        </p>
+                      )}
+
+                      {isGuest && guestDownloadUsage === 0 && (
+                        <p className="text-xs text-muted-foreground text-center">
+                          试听免费；下载成功计 1 次，同一音频重复下载不计数
+                        </p>
+                      )}
+
+                      {user && isFormValid && (
+                        <div className="hidden lg:block rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground space-y-1">
+                          <p>
+                            <span className="font-medium text-foreground">语言</span>{" "}
+                            {MOCK_LANGUAGES.find((l) => l.value === formState.language)?.label}
+                          </p>
+                          <p>
+                            <span className="font-medium text-foreground">语音</span>{" "}
+                            {availableVoices.find((v) => v.value === formState.voice)?.label}
+                          </p>
+                          <p>
+                            <span className="font-medium text-foreground">语速</span>{" "}
+                            {formState.speed.toFixed(1)}x
+                            {formState.style
+                              ? ` · ${MOCK_STYLES.find((s) => s.value === formState.style)?.label}`
+                              : ""}
+                          </p>
+                        </div>
+                      )}
+
+                      {isGuest && (
+                        <p className="hidden lg:block text-xs text-muted-foreground text-center">
+                          注册后可永久保存到音频库、分组管理与批量生成
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
-
-                  {/* Parameter Summary */}
-                  {isFormValid && (
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>参数摘要</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-2 text-sm">
-                        <div>
-                          <span className="text-muted-foreground">语言：</span>
-                          <span className="ml-2">
-                            {
-                              MOCK_LANGUAGES.find(
-                                (l) => l.value === formState.language
-                              )?.label
-                            }
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">语音：</span>
-                          <span className="ml-2">
-                            {
-                              availableVoices.find(
-                                (v) => v.value === formState.voice
-                              )?.label
-                            }
-                          </span>
-                        </div>
-                        {formState.style && (
-                          <div>
-                            <span className="text-muted-foreground">风格：</span>
-                            <span className="ml-2">
-                              {
-                                MOCK_STYLES.find(
-                                  (s) => s.value === formState.style
-                                )?.label
-                              }
-                            </span>
-                          </div>
-                        )}
-                        <div>
-                          <span className="text-muted-foreground">语速：</span>
-                          <span className="ml-2">{formState.speed.toFixed(1)}x</span>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )}
                 </div>
-              )}
+              </div>
             </div>
           </div>
         </main>

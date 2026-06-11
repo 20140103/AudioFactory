@@ -5,26 +5,49 @@
 
 import type { ITTSProvider } from './provider.interface'
 import type { ProviderConfig } from './types'
+import { TTSProviderError } from './types'
 import { AzureTTSProvider } from './providers/azure'
+import { EdgeTTSProvider } from './providers/edge'
 import { MockTTSProvider } from './providers/mock'
+import { getTtsSettings } from '@/lib/db/app-settings'
+import {
+  hasAzureApiKey,
+  resolveAzureApiKey,
+  type TtsProviderId,
+  type TtsSettings,
+} from '@/lib/types/tts-settings'
 
-export type ProviderName = 'azure' | 'mock'
+export type ProviderName = TtsProviderId
+
+function buildProviderConfig(settings: TtsSettings): Required<
+  Pick<ProviderConfig, 'timeout' | 'maxRetries'>
+> &
+  ProviderConfig {
+  return {
+    apiKey: resolveAzureApiKey(settings),
+    apiSecret: process.env.AZURE_TTS_API_SECRET,
+    region: settings.azure.region || process.env.AZURE_TTS_REGION || 'eastasia',
+    endpoint: process.env.AZURE_TTS_ENDPOINT,
+    timeout: settings.timeout,
+    maxRetries: settings.maxRetries,
+  }
+}
+
+export function isAzureApiKeyConfigured(settings?: TtsSettings): boolean {
+  if (settings) return hasAzureApiKey(settings)
+  return !!(process.env.AZURE_TTS_KEY || process.env.AZURE_TTS_API_KEY)
+}
 
 /**
  * TTS Provider Factory
- * Creates provider instances based on configuration
  */
 export class TTSProviderFactory {
-  /**
-   * Create a TTS provider instance
-   * @param providerName Name of the provider ('azure', 'mock')
-   * @param config Provider configuration
-   * @returns TTS provider instance
-   */
   static create(providerName: ProviderName, config: ProviderConfig): ITTSProvider {
     switch (providerName) {
       case 'azure':
         return new AzureTTSProvider(config)
+      case 'edge':
+        return new EdgeTTSProvider(config)
       case 'mock':
         return new MockTTSProvider(config)
       default:
@@ -32,69 +55,102 @@ export class TTSProviderFactory {
     }
   }
 
-  /**
-   * Get the configured provider from environment variables
-   * @returns Provider instance or null if not configured
-   */
-  static fromEnvironment(): ITTSProvider | null {
-    const providerName = (process.env.TTS_PROVIDER || 'mock').toLowerCase() as ProviderName
+  static fromSettings(settings: TtsSettings): ITTSProvider {
+    const config = buildProviderConfig(settings)
+    const providerName = settings.activeProvider
 
-    const config: ProviderConfig = {
-      apiKey: process.env.AZURE_TTS_API_KEY,
-      apiSecret: process.env.AZURE_TTS_API_SECRET,
-      region: process.env.AZURE_TTS_REGION || 'eastus',
-      endpoint: process.env.AZURE_TTS_ENDPOINT,
-      timeout: parseInt(process.env.TTS_TIMEOUT || '30000', 10),
-      maxRetries: parseInt(process.env.TTS_MAX_RETRIES || '3', 10),
-    }
-
-    // If using mock provider, return it immediately
-    if (providerName === 'mock') {
-      return this.create('mock', config)
-    }
-
-    // For Azure, check if configured
     if (providerName === 'azure') {
       if (!config.apiKey) {
-        console.warn('Azure TTS API key not configured, falling back to mock provider')
-        return this.create('mock', config)
+        throw new TTSProviderError(
+          'Azure TTS API Key 未配置，请在设置页填写 API Key，或改用 Edge TTS',
+          'NOT_CONFIGURED',
+          'azure'
+        )
       }
       return this.create('azure', config)
     }
 
-    // Unknown provider, fall back to mock
-    console.warn(`Unknown TTS provider: ${providerName}, falling back to mock provider`)
+    if (providerName === 'mock') {
+      return this.create('mock', config)
+    }
+
+    return new EdgeTTSProvider(config)
+  }
+
+  /** @deprecated Use resolveTTSProvider() for D1-backed settings */
+  static fromEnvironment(): ITTSProvider | null {
+    const providerName = (process.env.TTS_PROVIDER || 'mock').toLowerCase() as ProviderName
+    const config = buildProviderConfig({
+      activeProvider: providerName === 'azure' ? 'azure' : providerName === 'mock' ? 'mock' : 'edge',
+      azure: { region: process.env.AZURE_TTS_REGION || 'eastasia' },
+      timeout: parseInt(process.env.TTS_TIMEOUT || '30000', 10),
+      maxRetries: parseInt(process.env.TTS_MAX_RETRIES || '3', 10),
+    })
+
+    if (providerName === 'mock') {
+      return this.create('mock', config)
+    }
+
+    if (providerName === 'azure') {
+      if (config.apiKey) {
+        return this.create('azure', config)
+      }
+      return new EdgeTTSProvider(config)
+    }
+
     return this.create('mock', config)
   }
 
-  /**
-   * Get available provider names
-   */
   static getAvailableProviders(): ProviderName[] {
-    return ['azure', 'mock']
+    return ['edge', 'azure', 'mock']
   }
 }
 
-/**
- * Get the default TTS provider instance
- * This is a singleton that uses environment configuration
- */
-let defaultProvider: ITTSProvider | null = null
+let cachedProvider: ITTSProvider | null = null
+let cachedSettingsKey: string | null = null
 
+function settingsCacheKey(settings: TtsSettings): string {
+  const apiKey = resolveAzureApiKey(settings)
+  return JSON.stringify({
+    activeProvider: settings.activeProvider,
+    region: settings.azure.region,
+    timeout: settings.timeout,
+    maxRetries: settings.maxRetries,
+    apiKey: apiKey ? `set:${apiKey.slice(-4)}` : 'unset',
+  })
+}
+
+export async function resolveTTSProvider(): Promise<ITTSProvider> {
+  const settings = await getTtsSettings()
+  const key = settingsCacheKey(settings)
+
+  if (cachedProvider && cachedSettingsKey === key) {
+    return cachedProvider
+  }
+
+  cachedProvider = TTSProviderFactory.fromSettings(settings)
+  cachedSettingsKey = key
+  return cachedProvider
+}
+
+/** @deprecated Use resolveTTSProvider() */
 export function getDefaultTTSProvider(): ITTSProvider {
-  if (!defaultProvider) {
-    defaultProvider = TTSProviderFactory.fromEnvironment()
-    if (!defaultProvider) {
-      // Fallback to mock if nothing is configured
-      defaultProvider = TTSProviderFactory.create('mock', {})
+  if (!cachedProvider) {
+    cachedProvider = TTSProviderFactory.fromEnvironment()
+    if (!cachedProvider) {
+      cachedProvider = TTSProviderFactory.create('mock', {})
     }
   }
-  return defaultProvider
+  return cachedProvider
 }
 
-/**
- * Reset the default provider (useful for testing)
- */
 export function resetDefaultTTSProvider(): void {
-  defaultProvider = null
+  cachedProvider = null
+  cachedSettingsKey = null
+}
+
+export async function testTTSProvider(providerId: TtsProviderId, settings: TtsSettings): Promise<boolean> {
+  const testSettings: TtsSettings = { ...settings, activeProvider: providerId }
+  const provider = TTSProviderFactory.fromSettings(testSettings)
+  return provider.testConnection()
 }

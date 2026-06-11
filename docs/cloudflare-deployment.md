@@ -49,9 +49,17 @@ yarn db:migrate:local    # 本地预览
 ### 3. Secrets
 
 ```bash
-yarn wrangler secret put SESSION_SECRET   # 至少 32 字符随机字符串
-yarn wrangler secret put AZURE_TTS_KEY    # 启用真实 TTS 时
-yarn wrangler secret put AZURE_TTS_REGION
+# 会话密钥（必填）
+yarn wrangler secret put SESSION_SECRET
+```
+
+**TTS 语音合成**：默认使用 Microsoft Edge Read Aloud v1 API（免费，**无需 API Key**）。`wrangler.toml` 中 `TTS_PROVIDER=azure` 在无 Key 时自动走 Edge TTS。
+
+如需使用官方 Azure Speech 订阅（按量计费/免费额度），可选配置：
+
+```bash
+yarn wrangler secret put AZURE_TTS_KEY
+yarn wrangler secret put AZURE_TTS_REGION   # 例如 eastasia、eastus
 ```
 
 ### 4. 部署

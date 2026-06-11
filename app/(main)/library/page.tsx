@@ -16,13 +16,16 @@ import { CreateGroupDialog } from "@/components/library/create-group-dialog"
 import { RenameAudioDialog } from "@/components/audio/rename-audio-dialog"
 import { DeleteAudioDialog } from "@/components/audio/delete-audio-dialog"
 import { MoveToGroupDialog } from "@/components/audio/move-to-group-dialog"
-import { Search } from "lucide-react"
+import { Search, LayoutGrid, List, Trash2, Download } from "lucide-react"
 import Link from "next/link"
 import type { UserGroup } from "@/lib/types/database"
 import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
 import { useToast } from "@/components/ui/toast-provider"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Skeleton } from "@/components/ui/skeleton"
+
+type LibraryViewMode = "grid" | "list"
+const VIEW_MODE_STORAGE_KEY = "library-view-mode"
 
 // Helper function to convert database AudioFile to component AudioFile
 function convertDbAudioFile(dbFile: any): AudioFile {
@@ -128,8 +131,24 @@ export default function LibraryPage() {
   const [renamingFile, setRenamingFile] = React.useState<AudioFile | null>(null)
   const [deletingFile, setDeletingFile] = React.useState<AudioFile | null>(null)
   const [movingFile, setMovingFile] = React.useState<AudioFile | null>(null)
+  const [viewMode, setViewMode] = React.useState<LibraryViewMode>("grid")
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
+  const [batchDeleteOpen, setBatchDeleteOpen] = React.useState(false)
+  const [isBatchDownloading, setIsBatchDownloading] = React.useState(false)
   const { addToast } = useToast()
   const queryClient = useQueryClient()
+
+  React.useEffect(() => {
+    const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY)
+    if (saved === "grid" || saved === "list") {
+      setViewMode(saved)
+    }
+  }, [])
+
+  const handleViewModeChange = (mode: LibraryViewMode) => {
+    setViewMode(mode)
+    localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode)
+  }
 
   // Fetch groups
   const { data: groupsData } = useQuery({
@@ -196,20 +215,52 @@ export default function LibraryPage() {
     },
   })
 
-  // Rename mutation
-  const renameMutation = useMutation({
-    mutationFn: async ({ fileId, newTitle }: { fileId: string; newTitle: string }) => {
+  // Batch delete mutation
+  const batchDeleteMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const response = await fetch("/api/audio/batch-delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ids }),
+      })
+      if (!response.ok) {
+        const result = await parseApiJson(response)
+        throw new Error(
+          result.status === "error" ? result.error.message : "Failed to delete audio files"
+        )
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["audioFiles"] })
+      setSelectedIds(new Set())
+      setBatchDeleteOpen(false)
+    },
+  })
+
+  // Update audio file mutation (title + group)
+  const updateAudioMutation = useMutation({
+    mutationFn: async ({
+      fileId,
+      title,
+      groupId,
+    }: {
+      fileId: string
+      title: string
+      groupId: string | null
+    }) => {
       const response = await fetch(`/api/audio/${fileId}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ title: newTitle }),
+        body: JSON.stringify({ title, groupId }),
       })
       if (!response.ok) {
         const result = await parseApiJson(response)
         throw new Error(
-          result.status === "error" ? result.error.message : "Failed to rename audio file"
+          result.status === "error" ? result.error.message : "Failed to update audio file"
         )
       }
     },
@@ -242,6 +293,10 @@ export default function LibraryPage() {
     },
   })
 
+  React.useEffect(() => {
+    setSelectedIds(new Set())
+  }, [selectedGroupId, searchQuery])
+
   if (!user) {
     return (
       <div className="flex min-h-screen flex-col">
@@ -262,8 +317,12 @@ export default function LibraryPage() {
     )
   }
 
-  // Use fetched files or fallback to mock data
-  const audioFiles = audioFilesData || (user ? [] : mockAudioFiles)
+  // Use fetched files or fallback to mock data, with group names resolved
+  const groupNameMap = new Map(groups.map((g) => [g.id, g.name]))
+  const audioFiles = (audioFilesData || (user ? [] : mockAudioFiles)).map((file) => ({
+    ...file,
+    groupName: file.groupId ? groupNameMap.get(file.groupId) ?? null : null,
+  }))
 
   // Filter files by selected group and search query (if using mock data)
   const filteredFiles = user
@@ -275,6 +334,113 @@ export default function LibraryPage() {
         file.text.toLowerCase().includes(searchQuery.toLowerCase())
       return matchesGroup && matchesSearch
     })
+
+  const toggleSelect = (fileId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(fileId)) {
+        next.delete(fileId)
+      } else {
+        next.add(fileId)
+      }
+      return next
+    })
+  }
+
+  const allFilteredSelected =
+    filteredFiles.length > 0 && filteredFiles.every((file) => selectedIds.has(file.id))
+  const someFilteredSelected = filteredFiles.some((file) => selectedIds.has(file.id))
+
+  const handleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(filteredFiles.map((file) => file.id)))
+    }
+  }
+
+  const handleBatchDownload = async () => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+
+    setIsBatchDownloading(true)
+    try {
+      const response = await fetch("/api/audio/batch-download", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ids }),
+      })
+
+      if (!response.ok) {
+        const result = await parseApiJson(response)
+        throw new Error(
+          result.status === "error" ? result.error.message : "批量下载失败"
+        )
+      }
+
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = `audiofactory-${new Date().toISOString().slice(0, 10)}.zip`
+      link.click()
+      URL.revokeObjectURL(url)
+
+      addToast({
+        variant: "success",
+        title: "下载已开始",
+        description: `已打包 ${ids.length} 个音频文件`,
+      })
+    } catch (error) {
+      addToast({
+        variant: "error",
+        title: "下载失败",
+        description: error instanceof Error ? error.message : "无法批量下载音频文件",
+      })
+    } finally {
+      setIsBatchDownloading(false)
+    }
+  }
+
+  const renderFileActions = (file: AudioFile) => ({
+    onPlay: (f: AudioFile) => {
+      console.log("Play:", f.id)
+    },
+    onDownload: async (f: AudioFile) => {
+      try {
+        if (user && f.id) {
+          window.location.href = `/api/audio/${f.id}/download?download=1`
+        } else if (f.url) {
+          const link = document.createElement("a")
+          link.href = f.url
+          link.download = `${f.title}.wav`
+          link.click()
+        }
+      } catch (error) {
+        addToast({
+          variant: "error",
+          title: "下载失败",
+          description: error instanceof Error ? error.message : "无法下载音频文件",
+        })
+      }
+    },
+    onEdit: (f: AudioFile) => {
+      setRenamingFile(f)
+    },
+    onDelete: (f: AudioFile) => {
+      setDeletingFile(f)
+    },
+    onGroupClick: (groupId: string) => {
+      setSelectedGroupId(groupId)
+    },
+    onMoveToGroup: (f: AudioFile) => {
+      setMovingFile(f)
+    },
+    isSelected: selectedIds.has(file.id),
+    onSelect: () => toggleSelect(file.id),
+  })
 
   const handleCreateGroup = async (name: string, description?: string) => {
     try {
@@ -409,19 +575,106 @@ export default function LibraryPage() {
                 </Link>
               </div>
 
-              {/* Search Bar */}
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="搜索音频文件..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
+              {/* Search & Toolbar */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="搜索音频文件..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center rounded-md border p-1">
+                    <Button
+                      type="button"
+                      variant={viewMode === "grid" ? "secondary" : "ghost"}
+                      size="sm"
+                      className="h-8 px-2"
+                      onClick={() => handleViewModeChange("grid")}
+                      aria-label="卡片视图"
+                      aria-pressed={viewMode === "grid"}
+                    >
+                      <LayoutGrid className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={viewMode === "list" ? "secondary" : "ghost"}
+                      size="sm"
+                      className="h-8 px-2"
+                      onClick={() => handleViewModeChange("list")}
+                      aria-label="列表视图"
+                      aria-pressed={viewMode === "list"}
+                    >
+                      <List className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
               </div>
 
+              {!isLoadingFiles && filteredFiles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/30 px-4 py-3">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={allFilteredSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = someFilteredSelected && !allFilteredSelected
+                      }}
+                      onChange={handleSelectAll}
+                      className="h-4 w-4 rounded border-input"
+                    />
+                    <span className="text-sm">
+                      {allFilteredSelected ? "取消全选" : "全选"}
+                    </span>
+                  </label>
+                  {selectedIds.size > 0 && (
+                    <>
+                      <span className="text-sm text-muted-foreground">
+                        已选 {selectedIds.size} 项
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleBatchDownload}
+                        disabled={isBatchDownloading}
+                      >
+                        <Download className="mr-2 h-4 w-4" />
+                        {isBatchDownloading ? "打包中..." : "批量下载"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => setBatchDeleteOpen(true)}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        批量删除
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSelectedIds(new Set())}
+                      >
+                        取消选择
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* Audio Files Grid/List */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div
+                className={
+                  viewMode === "grid"
+                    ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+                    : "flex flex-col gap-2"
+                }
+              >
                 {isLoadingFiles ? (
                   <div className="col-span-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -445,47 +698,12 @@ export default function LibraryPage() {
                     <AudioFileCard
                       key={file.id}
                       file={file}
-                      variant="grid"
-                      onPlay={(f) => {
-                        // TODO: Implement play functionality
-                        console.log("Play:", f.id)
-                      }}
-                      onDownload={async (f) => {
-                        try {
-                          // Use download endpoint for authenticated users
-                          if (user && f.id) {
-                            window.location.href = `/api/audio/${f.id}/download`
-                          } else if (f.url) {
-                            // Fallback for mock data
-                            const link = document.createElement("a")
-                            link.href = f.url
-                            link.download = `${f.title}.wav`
-                            link.click()
-                          }
-                        } catch (error) {
-                          addToast({
-                            variant: "error",
-                            title: "下载失败",
-                            description: error instanceof Error ? error.message : "无法下载音频文件",
-                          })
-                        }
-                      }}
-                      onEdit={(f) => {
-                        setRenamingFile(f)
-                      }}
-                      onDelete={(f) => {
-                        setDeletingFile(f)
-                      }}
-                      onGroupClick={(groupId) => {
-                        setSelectedGroupId(groupId)
-                      }}
-                      onMoveToGroup={(f) => {
-                        setMovingFile(f)
-                      }}
+                      variant={viewMode}
+                      {...renderFileActions(file)}
                     />
                   ))
                 ) : (
-                  <div className="col-span-full py-12 text-center">
+                  <div className={viewMode === "grid" ? "col-span-full py-12 text-center" : "py-12 text-center"}>
                     <p className="text-muted-foreground mb-4">
                       {searchQuery
                         ? "没有找到匹配的音频文件"
@@ -517,16 +735,19 @@ export default function LibraryPage() {
         submitLabel={editingGroup ? "保存" : "创建"}
       />
 
-      {/* Rename Audio Dialog */}
+      {/* Edit Audio Dialog */}
       {renamingFile && (
         <RenameAudioDialog
           open={!!renamingFile}
           onOpenChange={(open) => !open && setRenamingFile(null)}
           currentTitle={renamingFile.title}
-          onRename={async (newTitle) => {
-            await renameMutation.mutateAsync({
+          currentGroupId={renamingFile.groupId ?? null}
+          groups={groups}
+          onSave={async ({ title, groupId }) => {
+            await updateAudioMutation.mutateAsync({
               fileId: renamingFile.id,
-              newTitle,
+              title,
+              groupId,
             })
           }}
         />
@@ -543,6 +764,17 @@ export default function LibraryPage() {
           }}
         />
       )}
+
+      {/* Batch Delete Dialog */}
+      <DeleteAudioDialog
+        open={batchDeleteOpen}
+        onOpenChange={setBatchDeleteOpen}
+        fileName=""
+        count={selectedIds.size}
+        onDelete={async () => {
+          await batchDeleteMutation.mutateAsync(Array.from(selectedIds))
+        }}
+      />
 
       {/* Move to Group Dialog */}
       {movingFile && (

@@ -14,6 +14,9 @@ function isPublicPath(pathname: string): boolean {
     /^\/reset-password(\/|$)/,
     /^\/components(\/|$)/,
     /^\/api\/auth\//,
+    /^\/api\/audio\/generate(\/|$)/,
+    /^\/api\/audio\/[^/]+\/download(\/|$)/,
+    /^\/api\/guest\//,
   ]
   return publicPatterns.some((pattern) => pattern.test(pathname))
 }

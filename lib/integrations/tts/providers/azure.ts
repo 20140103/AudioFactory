@@ -225,15 +225,23 @@ export class AzureTTSProvider implements ITTSProvider {
    * Build SSML for Azure TTS
    */
   private buildSSML(params: GenerationParams): string {
-    const speed = params.speed !== undefined ? params.speed : 1.0
-    const style = params.style || 'general'
+    const speed = params.speed ?? 1.0
+    const rateAttr =
+      speed === 1
+        ? ""
+        : ` rate="${speed >= 1 ? "+" : ""}${((speed - 1) * 100).toFixed(2)}%"`
+    const text = this.escapeXml(params.text)
+
+    const prosody = `<prosody${rateAttr}>${text}</prosody>`
+    const voiceContent =
+      params.style && params.style !== "general"
+        ? `<mstts:express-as style="${params.style}">${prosody}</mstts:express-as>`
+        : prosody
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<speak version="1.0" xml:lang="${params.languageCode}">
-  <voice xml:lang="${params.languageCode}" name="${params.voiceId}">
-    <prosody rate="${speed.toFixed(2)}" style="${style}">
-      ${this.escapeXml(params.text)}
-    </prosody>
+<speak version="1.0" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="${params.languageCode}">
+  <voice name="${params.voiceId}">
+    ${voiceContent}
   </voice>
 </speak>`
   }

@@ -43,12 +43,18 @@ const AudioPlayer = React.forwardRef<HTMLDivElement, AudioPlayerProps>(
       const handleLoadStart = () => setIsLoading(true)
       const handleCanPlay = () => setIsLoading(false)
       const handleEnded = () => setIsPlaying(false)
+      const handleError = () => {
+        setIsLoading(false)
+        setIsPlaying(false)
+        console.error("Failed to load audio:", src)
+      }
 
       audio.addEventListener("timeupdate", updateTime)
       audio.addEventListener("loadedmetadata", updateDuration)
       audio.addEventListener("loadstart", handleLoadStart)
       audio.addEventListener("canplay", handleCanPlay)
       audio.addEventListener("ended", handleEnded)
+      audio.addEventListener("error", handleError)
 
       return () => {
         audio.removeEventListener("timeupdate", updateTime)
@@ -56,10 +62,11 @@ const AudioPlayer = React.forwardRef<HTMLDivElement, AudioPlayerProps>(
         audio.removeEventListener("loadstart", handleLoadStart)
         audio.removeEventListener("canplay", handleCanPlay)
         audio.removeEventListener("ended", handleEnded)
+        audio.removeEventListener("error", handleError)
       }
     }, [src])
 
-    const togglePlayPause = () => {
+    const togglePlayPause = async () => {
       const audio = audioRef.current
       if (!audio) return
 
@@ -67,8 +74,13 @@ const AudioPlayer = React.forwardRef<HTMLDivElement, AudioPlayerProps>(
         audio.pause()
         setIsPlaying(false)
       } else {
-        audio.play()
-        setIsPlaying(true)
+        try {
+          await audio.play()
+          setIsPlaying(true)
+        } catch (err) {
+          console.error("Audio playback failed:", err)
+          setIsPlaying(false)
+        }
       }
     }
 

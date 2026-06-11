@@ -1,7 +1,6 @@
 /**
  * Quota Display Component
  * Shows user quota usage in the sidebar
- * Based on UX Design Specification
  */
 
 "use client"
@@ -10,33 +9,38 @@ import * as React from "react"
 import { Progress } from "@/components/ui/progress"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription, AlertIcon } from "@/components/ui/alert"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/context/auth-context"
-
-// Mock quota data - will be replaced with API call
-const mockQuota = {
-  used: 245,
-  total: 1000,
-  unit: "字符", // or "生成次数"
-}
+import { useUserQuota } from "@/lib/hooks/use-user-quota"
 
 export function QuotaDisplay() {
   const { user } = useAuth()
+  const { data: quota, isLoading, isError } = useUserQuota()
 
   if (!user) {
     return null
   }
 
-  const percentage = (mockQuota.used / mockQuota.total) * 100
+  if (isLoading) {
+    return (
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-2 w-full" />
+      </div>
+    )
+  }
+
+  if (isError || !quota) {
+    return (
+      <p className="text-xs text-muted-foreground">配额信息加载失败</p>
+    )
+  }
+
+  const { quota_used: used, quota_limit: total } = quota
+  const percentage = total > 0 ? (used / total) * 100 : 0
   const isWarning = percentage > 80
   const isCritical = percentage > 95
-  const isExceeded = mockQuota.used >= mockQuota.total
-
-  const getStatusColor = () => {
-    if (isExceeded) return "bg-red-500"
-    if (isCritical) return "bg-orange-500"
-    if (isWarning) return "bg-yellow-500"
-    return "bg-gradient-to-r from-purple-500 to-cyan-500"
-  }
+  const isExceeded = total > 0 && used >= total
 
   return (
     <div className="space-y-2">
@@ -48,14 +52,13 @@ export function QuotaDisplay() {
           variant={isExceeded ? "destructive" : isCritical ? "destructive" : "secondary"}
           className="text-xs"
         >
-          {mockQuota.used} / {mockQuota.total}
+          {used.toLocaleString("zh-CN")} / {total.toLocaleString("zh-CN")}
         </Badge>
       </div>
 
-      <Progress
-        value={Math.min(percentage, 100)}
-        className="h-2"
-      />
+      <p className="text-xs text-muted-foreground">字符</p>
+
+      <Progress value={Math.min(percentage, 100)} className="h-2" />
 
       {(isWarning || isCritical || isExceeded) && (
         <Alert

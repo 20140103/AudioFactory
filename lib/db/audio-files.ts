@@ -1,5 +1,6 @@
 import { getDb } from "./client"
 import type { AudioFile, AudioFileInsert, AudioFileUpdate } from "@/lib/types/database"
+import type { ZipAudioEntry } from "@/lib/audio/create-zip"
 
 /** Columns returned to API — excludes heavy content_base64 */
 const AUDIO_FILE_COLUMNS = `
@@ -185,6 +186,41 @@ export async function deleteAudioFile(id: string, userId: string): Promise<boole
     .bind(id, userId)
     .run()
   return (result.meta.changes ?? 0) > 0
+}
+
+export async function deleteAudioFiles(ids: string[], userId: string): Promise<number> {
+  if (ids.length === 0) return 0
+  const db = await getDb()
+  const placeholders = ids.map(() => "?").join(", ")
+  const result = await db
+    .prepare(`DELETE FROM audio_files WHERE user_id = ? AND id IN (${placeholders})`)
+    .bind(userId, ...ids)
+    .run()
+  return result.meta.changes ?? 0
+}
+
+export async function getAudioFilesContentByIds(
+  ids: string[],
+  userId: string
+): Promise<ZipAudioEntry[]> {
+  if (ids.length === 0) return []
+  const db = await getDb()
+  const placeholders = ids.map(() => "?").join(", ")
+  const rows = await db
+    .prepare(
+      `SELECT id, title, format, content_base64 FROM audio_files WHERE user_id = ? AND id IN (${placeholders})`
+    )
+    .bind(userId, ...ids)
+    .all<{ id: string; title: string; format: string | null; content_base64: string | null }>()
+
+  return (rows.results ?? [])
+    .filter((row) => row.content_base64)
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      format: row.format ?? "mp3",
+      content_base64: row.content_base64!,
+    }))
 }
 
 export async function updateAudioFile(

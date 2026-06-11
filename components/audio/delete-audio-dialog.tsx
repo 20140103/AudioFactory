@@ -23,6 +23,7 @@ interface DeleteAudioDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   fileName: string
+  count?: number
   onDelete: () => Promise<void>
 }
 
@@ -30,6 +31,7 @@ export function DeleteAudioDialog({
   open,
   onOpenChange,
   fileName,
+  count = 1,
   onDelete,
 }: DeleteAudioDialogProps) {
   const [isLoading, setIsLoading] = React.useState(false)
@@ -42,7 +44,10 @@ export function DeleteAudioDialog({
       addToast({
         variant: "success",
         title: "删除成功",
-        description: `音频文件 "${fileName}" 已删除`,
+        description:
+          count > 1
+            ? `已删除 ${count} 个音频文件`
+            : `音频文件 "${fileName}" 已删除`,
       })
       onOpenChange(false)
     } catch (error) {
@@ -69,8 +74,17 @@ export function DeleteAudioDialog({
           <Alert variant="warning">
             <AlertTriangle className="h-4 w-4" />
             <AlertDescription>
-              确定要删除音频文件 <strong>「{fileName}」</strong> 吗？
-              此操作将永久删除文件，无法恢复。
+              {count > 1 ? (
+                <>
+                  确定要删除选中的 <strong>{count} 个音频文件</strong> 吗？
+                  此操作将永久删除这些文件，无法恢复。
+                </>
+              ) : (
+                <>
+                  确定要删除音频文件 <strong>「{fileName}」</strong> 吗？
+                  此操作将永久删除文件，无法恢复。
+                </>
+              )}
             </AlertDescription>
           </Alert>
         </div>

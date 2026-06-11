@@ -17,7 +17,19 @@ async function handler(
   const { id } = await params
 
   if (isTestMode()) {
-    return NextResponse.redirect(getMockAudioUrl(id))
+    const dataUrl = getMockAudioUrl(id)
+    const base64 = dataUrl.split(",")[1]
+    if (!base64) {
+      return errorResponse(ErrorCodes.NOT_FOUND, "Audio file not found", undefined, 404)
+    }
+    const bytes = decodeAudioBase64(base64)
+    return new NextResponse(Buffer.from(bytes), {
+      headers: {
+        "Content-Type": "audio/wav",
+        "Content-Disposition": "inline",
+        "Cache-Control": "private, max-age=3600",
+      },
+    })
   }
 
   const user = await getSessionUserFromRequest(request)
@@ -29,11 +41,14 @@ async function handler(
 
   const bytes = decodeAudioBase64(content.content_base64)
   const filename = `audio-${id}.${content.format ?? "mp3"}`
+  const forceDownload = request.nextUrl.searchParams.get("download") === "1"
 
   return new NextResponse(Buffer.from(bytes), {
     headers: {
       "Content-Type": mimeForFormat(content.format),
-      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Disposition": forceDownload
+        ? `attachment; filename="${filename}"`
+        : `inline; filename="${filename}"`,
       "Cache-Control": "private, max-age=3600",
     },
   })

@@ -33,6 +33,7 @@ preview_id = "0f96bdf654d447ae8076447633425874"
 [vars]
 STORAGE_PROVIDER = "d1"
 RATE_LIMIT_PROVIDER = "kv"
+TTS_PROVIDER = "azure"
 
 [observability]
 enabled = true

@@ -5,8 +5,12 @@ import { ToastProvider } from "@/components/ui/toast-provider"
 import { QueryProvider } from "@/lib/providers/query-provider"
 
 export const metadata: Metadata = {
-  title: "AudioFactory - Text-to-Speech Audio Generation",
-  description: "Generate high-quality audio from text using AI-powered TTS",
+  title: {
+    default: "AudioFactory - AI 语音合成",
+    template: "%s | AudioFactory",
+  },
+  description: "使用 AI 驱动的 TTS 技术，从文本生成高质量音频",
+  applicationName: "AudioFactory",
 }
 
 export default function RootLayout({

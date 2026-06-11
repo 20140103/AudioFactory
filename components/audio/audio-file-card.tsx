@@ -32,6 +32,7 @@ export interface AudioFile {
   createdAt: string
   fileSize?: number
   groupId?: string | null
+  groupName?: string | null
   url: string
 }
 
@@ -114,6 +115,40 @@ export function AudioFileCard({
     onDownload?.(file)
   }
 
+  const groupLabel = file.groupName ?? (file.groupId ? "未知分组" : "未分组")
+
+  const groupBadge = (
+    <Badge
+      variant="outline"
+      className={cn(
+        "text-xs inline-flex items-center gap-1",
+        file.groupId && onGroupClick && "cursor-pointer hover:bg-accent"
+      )}
+      onClick={
+        file.groupId && onGroupClick
+          ? (e) => {
+              e.stopPropagation()
+              onGroupClick(file.groupId!)
+            }
+          : undefined
+      }
+    >
+      <FolderOpen className="h-3 w-3" />
+      {groupLabel}
+    </Badge>
+  )
+
+  const selectionCheckbox = onSelect ? (
+    <input
+      type="checkbox"
+      checked={isSelected}
+      onChange={() => onSelect(file)}
+      onClick={(e) => e.stopPropagation()}
+      className="h-4 w-4 rounded border-input shrink-0 cursor-pointer"
+      aria-label={isSelected ? "取消选择" : "选择"}
+    />
+  ) : null
+
   if (variant === "compact") {
     return (
       <div
@@ -153,6 +188,7 @@ export function AudioFileCard({
           className
         )}
       >
+        {selectionCheckbox}
         <Button
           variant="ghost"
           size="icon"
@@ -190,6 +226,8 @@ export function AudioFileCard({
             )}
             <span className="text-xs text-muted-foreground">·</span>
             <span className="text-xs text-muted-foreground">{file.createdAt}</span>
+            <span className="text-xs text-muted-foreground">·</span>
+            {groupBadge}
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -240,13 +278,14 @@ export function AudioFileCard({
   return (
     <Card
       className={cn(
-        "hover:shadow-md transition-all cursor-pointer group",
+        "hover:shadow-md transition-all group",
         isSelected && "border-purple-500 ring-2 ring-purple-500",
         className
       )}
     >
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-2">
+          {selectionCheckbox}
           <div className="flex-1 min-w-0">
             <h4 className="font-semibold text-base truncate mb-1">{file.title}</h4>
             <p className="text-sm text-muted-foreground line-clamp-2">{file.text}</p>
@@ -324,6 +363,7 @@ export function AudioFileCard({
           <Badge variant="outline" className="text-xs">
             {file.speed.toFixed(1)}x
           </Badge>
+          {groupBadge}
         </div>
 
         {/* Metadata */}
@@ -331,19 +371,6 @@ export function AudioFileCard({
           <span>{file.createdAt}</span>
           {file.fileSize && <span>{formatFileSize(file.fileSize)}</span>}
         </div>
-
-        {/* Group Badge */}
-        {file.groupId && onGroupClick && (
-          <div className="pt-2">
-            <Badge
-              variant="outline"
-              className="text-xs cursor-pointer hover:bg-accent"
-              onClick={() => onGroupClick(file.groupId!)}
-            >
-              分组: {file.groupId}
-            </Badge>
-          </div>
-        )}
       </CardContent>
     </Card>
   )

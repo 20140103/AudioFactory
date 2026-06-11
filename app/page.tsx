@@ -15,10 +15,13 @@ import { Header } from "@/components/layout/header"
 import { SiteFooter } from "@/components/layout/site-footer"
 import { SignUpDialog } from "@/components/auth/signup-dialog"
 import { LoginDialog } from "@/components/auth/login-dialog"
+import { useAuth } from "@/lib/context/auth-context"
 
 export default function HomePage() {
+  const { user, loading } = useAuth()
   const [signupOpen, setSignupOpen] = React.useState(false)
   const [loginOpen, setLoginOpen] = React.useState(false)
+  const isGuest = !loading && !user
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -48,17 +51,35 @@ export default function HomePage() {
               高质量文本转语音服务，支持多种语言和语音风格，轻松创建专业音频内容
             </p>
             <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
-              <Link href="/generate">
-                <Button size="lg" className="w-full sm:w-auto">
-                  立即开始
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </Button>
-              </Link>
-              <Link href="/features">
-                <Button size="lg" variant="outline" className="w-full sm:w-auto">
-                  了解更多
-                </Button>
-              </Link>
+              {user ? (
+                <>
+                  <Link href="/dashboard">
+                    <Button size="lg" className="w-full sm:w-auto">
+                      进入仪表盘
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </Link>
+                  <Link href="/generate">
+                    <Button size="lg" variant="outline" className="w-full sm:w-auto">
+                      生成音频
+                    </Button>
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link href="/generate">
+                    <Button size="lg" className="w-full sm:w-auto">
+                      立即开始
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </Link>
+                  <Link href="/features">
+                    <Button size="lg" variant="outline" className="w-full sm:w-auto">
+                      了解更多
+                    </Button>
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </section>
@@ -193,6 +214,7 @@ export default function HomePage() {
         </section>
 
         {/* CTA Section */}
+        {isGuest && (
         <section className="container py-12 md:py-24">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
@@ -213,6 +235,7 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+        )}
       </main>
 
       <SiteFooter />

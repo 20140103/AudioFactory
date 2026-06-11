@@ -29,6 +29,7 @@ import { Header } from "@/components/layout/header"
 import { SiteFooter } from "@/components/layout/site-footer"
 import { SignUpDialog } from "@/components/auth/signup-dialog"
 import { LoginDialog } from "@/components/auth/login-dialog"
+import { useAuth } from "@/lib/context/auth-context"
 
 const features = [
   {
@@ -130,6 +131,8 @@ const features = [
 ]
 
 export default function FeaturesPage() {
+  const { user, loading } = useAuth()
+  const isGuest = !loading && !user
   const [signupOpen, setSignupOpen] = React.useState(false)
   const [loginOpen, setLoginOpen] = React.useState(false)
 
@@ -243,6 +246,7 @@ export default function FeaturesPage() {
         </section>
 
         {/* CTA Section */}
+        {isGuest && (
         <section className="container py-12 md:py-24">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
@@ -264,6 +268,7 @@ export default function FeaturesPage() {
             </div>
           </div>
         </section>
+        )}
       </main>
 
       <SiteFooter showHomeLink />
