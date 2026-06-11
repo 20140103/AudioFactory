@@ -4,75 +4,65 @@
 
 @layer base {
   :root {
-    /* AudioFactory Brand Colors - Purple to Cyan Gradient + Orange Accent */
-    /* Based on UX Design Specification */
-    --background: 0 0% 100%;
-    --foreground: 220 13% 18%;
+    /* AudioFactory Brand — AI-Native purple + cyan + orange CTA accent */
+    --background: 270 100% 99%;
+    --foreground: 244 47% 20%;
     --card: 0 0% 100%;
-    --card-foreground: 220 13% 18%;
+    --card-foreground: 244 47% 20%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 13% 18%;
-    /* Primary: Brand gradient (purple to cyan) */
-    --primary: 252 55% 54%;
+    --popover-foreground: 244 47% 20%;
+    --primary: 262 83% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 14% 96%;
-    --secondary-foreground: 220 13% 18%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    /* Accent: Orange for quota display and highlights */
+    --secondary: 270 30% 96%;
+    --secondary-foreground: 244 47% 20%;
+    --muted: 270 20% 96%;
+    --muted-foreground: 240 5% 46%;
     --accent: 45 100% 51%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 252 55% 54%;
+    --border: 270 20% 90%;
+    --input: 270 20% 90%;
+    --ring: 262 83% 58%;
     --radius: 0.5rem;
 
-    /* Brand gradient colors */
-    --brand-purple: 252 55% 54%;
-    --brand-cyan: 193 88% 55%;
+    --brand-purple: 262 83% 58%;
+    --brand-cyan: 187 94% 43%;
     --brand-orange: 45 100% 51%;
 
-    /* Semantic colors */
     --success: 142 71% 45%;
     --warning: 45 100% 51%;
-    --info: 193 88% 55%;
+    --info: 187 94% 43%;
   }
 
   .dark {
-    /* AudioFactory Dark Mode - Brand Colors */
-    --background: 220 13% 9%;
-    --foreground: 220 14% 96%;
-    --card: 220 13% 12%;
-    --card-foreground: 220 14% 96%;
-    --popover: 220 13% 12%;
-    --popover-foreground: 220 14% 96%;
-    /* Primary: Brand gradient (adjusted for dark mode) */
-    --primary: 252 55% 64%;
+    --background: 244 47% 8%;
+    --foreground: 270 20% 96%;
+    --card: 244 40% 12%;
+    --card-foreground: 270 20% 96%;
+    --popover: 244 40% 12%;
+    --popover-foreground: 270 20% 96%;
+    --primary: 262 83% 68%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 13% 18%;
-    --secondary-foreground: 220 14% 96%;
-    --muted: 220 13% 18%;
-    --muted-foreground: 220 9% 65%;
-    /* Accent: Orange for quota display */
+    --secondary: 244 30% 18%;
+    --secondary-foreground: 270 20% 96%;
+    --muted: 244 30% 18%;
+    --muted-foreground: 270 10% 65%;
     --accent: 45 100% 55%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 13% 18%;
-    --input: 220 13% 18%;
-    --ring: 252 55% 64%;
+    --border: 244 30% 18%;
+    --input: 244 30% 18%;
+    --ring: 262 83% 68%;
 
-    /* Brand gradient colors (dark mode) */
-    --brand-purple: 252 55% 64%;
-    --brand-cyan: 193 88% 65%;
+    --brand-purple: 262 83% 68%;
+    --brand-cyan: 187 94% 53%;
     --brand-orange: 45 100% 55%;
 
-    /* Semantic colors (dark mode) */
     --success: 142 71% 55%;
     --warning: 45 100% 55%;
-    --info: 193 88% 65%;
+    --info: 187 94% 53%;
   }
 }
 
@@ -88,7 +78,6 @@
 
 @layer utilities {
 
-  /* Brand gradient utility classes */
   .bg-gradient-brand {
     background: linear-gradient(135deg, hsl(var(--brand-purple)) 0%, hsl(var(--brand-cyan)) 100%);
   }
@@ -100,8 +89,70 @@
     background-clip: text;
   }
 
-  /* Responsive breakpoints - Based on UX Design Specification */
-  /* Mobile: < 640px (default) */
-  /* Tablet: 640px - 1024px */
-  /* Desktop: > 1024px */
+  .card-interactive {
+    @apply cursor-pointer transition-all duration-200 ease-out;
+  }
+
+  .card-interactive:hover {
+    @apply shadow-md;
+    transform: translateY(-2px);
+  }
+
+  .generation-pulse {
+    @apply inline-flex items-center gap-1.5 text-sm text-info;
+  }
+
+  .generation-pulse-dot {
+    @apply h-2 w-2 rounded-full bg-info;
+    animation: generation-pulse 1.2s ease-in-out infinite;
+  }
+
+  .generation-pulse-dot:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .generation-pulse-dot:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+
+  .animate-in-fade {
+    animation: fade-in 0.25s ease-out both;
+  }
+}
+
+@keyframes generation-pulse {
+  0%, 80%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .card-interactive:hover {
+    transform: none;
+  }
 }

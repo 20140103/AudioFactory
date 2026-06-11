@@ -1,8 +1,16 @@
 import type { Metadata } from "next"
+import { Plus_Jakarta_Sans } from "next/font/google"
 import "./globals.css"
 import { AuthProvider } from "@/lib/context/auth-context"
 import { ToastProvider } from "@/components/ui/toast-provider"
 import { QueryProvider } from "@/lib/providers/query-provider"
+
+const fontSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
   title: {
@@ -19,9 +27,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" className={fontSans.variable}>
       {/* suppressHydrationWarning: Browser extensions (like DemoWay) may add attributes to body */}
-      <body suppressHydrationWarning>
+      <body className="font-sans antialiased" suppressHydrationWarning>
         <QueryProvider>
           <AuthProvider>
             <ToastProvider>

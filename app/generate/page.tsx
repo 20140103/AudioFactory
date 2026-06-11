@@ -25,6 +25,7 @@ import { useAuth } from "@/lib/context/auth-context"
 import { cn } from "@/lib/utils"
 import { parseApiData, parseApiJson } from "@/lib/api/fetch-client"
 import { USER_QUOTA_QUERY_KEY } from "@/lib/hooks/use-user-quota"
+import { GenerateLoadingSkeleton } from "@/components/ui/route-loading"
 
 // Mock data for guest experience
 const GUEST_LIMITS = {
@@ -604,7 +605,7 @@ function GeneratePageContent() {
               {/* 左侧：文本 + TTS 参数 */}
               <div className="lg:col-span-3 space-y-4">
                 <Card className={cn(
-                  user ? "" : "border-2 border-purple-200 shadow-lg"
+                  user ? "" : "border-2 border-primary/20 shadow-md"
                 )}>
                   {user && (
                     <CardHeader className="pb-3">
@@ -865,7 +866,7 @@ function GeneratePageContent() {
                     </Alert>
                   )}
 
-                  <Card className={cn(isGuest && "border-2 border-purple-200 shadow-lg")}>
+                  <Card className={cn(isGuest && "border-2 border-primary/20 shadow-md")}>
                     <CardHeader className="pb-3 max-lg:hidden">
                       <CardTitle className="text-lg">
                         {isGuest
@@ -887,15 +888,26 @@ function GeneratePageContent() {
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4 max-lg:pt-4">
+                      {isPreviewing && (
+                        <div className="generation-pulse justify-center py-2" role="status" aria-live="polite">
+                          <span className="generation-pulse-dot" />
+                          <span className="generation-pulse-dot" />
+                          <span className="generation-pulse-dot" />
+                          <span>正在合成语音…</span>
+                        </div>
+                      )}
+
                       {previewAudio ? (
-                        <AudioPlayer
-                          src={previewAudio.url}
-                          title="试听音频"
-                          onDownload={() => {
-                            void handleDownload()
-                          }}
-                          showDownload={!isGuest || guestCanDownloadNew}
-                        />
+                        <div className="animate-in-fade">
+                          <AudioPlayer
+                            src={previewAudio.url}
+                            title="试听音频"
+                            onDownload={() => {
+                              void handleDownload()
+                            }}
+                            showDownload={!isGuest || guestCanDownloadNew}
+                          />
+                        </div>
                       ) : (
                         <div className="hidden lg:block rounded-lg border border-dashed bg-muted/30 px-4 py-6 text-center text-sm text-muted-foreground">
                           尚未生成试听，请先点击「试听」
@@ -909,8 +921,7 @@ function GeneratePageContent() {
                           isLoading={isPreviewing}
                           className={cn(
                             "w-full",
-                            isGuest &&
-                              "h-12 bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-700 hover:to-cyan-600"
+                            isGuest && "h-12 bg-gradient-brand hover:opacity-90"
                           )}
                           size="lg"
                         >
@@ -1020,7 +1031,7 @@ function GeneratePageContent() {
 
 export default function GeneratePage() {
   return (
-    <Suspense fallback={<div className="flex min-h-screen items-center justify-center">加载中...</div>}>
+    <Suspense fallback={<GenerateLoadingSkeleton />}>
       <GeneratePageContent />
     </Suspense>
   )
