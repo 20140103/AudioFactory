@@ -2,7 +2,7 @@
 
 专业 AI 文本转语音（TTS）平台。支持访客快速体验、注册用户完整资产管理，以及多语言、多语音风格的高质量音频生成。
 
-- **在线演示**：https://audiofactory.375911841.workers.dev
+- **在线演示**：https://audiofactory.xuzhen.top/
 - **开源仓库**：https://github.com/20140103/AudioFactory
 - **许可证**：MIT — Fork 或自托管前请阅读 [隐私与安全指南](docs/privacy-and-security.md)
 

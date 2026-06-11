@@ -35,4 +35,4 @@ yarn deploy
 echo ""
 echo "✅ Azure TTS 已配置完成"
 echo "   区域: $REGION"
-echo "   线上: https://audiofactory.375911841.workers.dev"
+echo "   线上: https://audiofactory.xuzhen.top/"

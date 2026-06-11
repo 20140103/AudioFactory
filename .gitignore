@@ -9,6 +9,9 @@
 # misc
 .DS_Store
 .crush/
+.cursor/
+/_bmad-output/
+/_bmad/
 
 # debug
 npm-debug.log*
